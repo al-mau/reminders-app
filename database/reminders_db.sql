@@ -86,7 +86,7 @@ CREATE TABLE IF NOT EXISTS lampiran (
     selesai        TINYINT(1)   NOT NULL DEFAULT 1,
     diunggah_oleh  VARCHAR(50)  NULL,
     dibuat_tanggal DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    onedrive_status VARCHAR(10)  NULL,               -- salinan di OneDrive: NULL belum, ok, gagal
+    onedrive_status VARCHAR(10)  NULL,               -- arsip lampiran: NULL belum, telegram, gagal (ok/email = riwayat lama)
     onedrive_url    VARCHAR(1000) NULL,
     onedrive_pesan  VARCHAR(255) NULL,
     onedrive_coba   TINYINT UNSIGNED NOT NULL DEFAULT 0,
@@ -115,7 +115,7 @@ CREATE TABLE IF NOT EXISTS log_pengiriman (
     INDEX idx_waktu (waktu)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Pengaturan aplikasi (kunci-nilai): token OneDrive, arsip lampiran, dan Environment Variable
+-- Pengaturan aplikasi (kunci-nilai): arsip lampiran dan Environment Variable
 -- yang diisi Akses Penuh di menu User (rahasia disimpan terenkripsi)
 CREATE TABLE IF NOT EXISTS pengaturan (
     kunci       VARCHAR(50)  NOT NULL PRIMARY KEY,

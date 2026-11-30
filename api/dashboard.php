@@ -260,10 +260,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'toggle_telegram' => 'kelola_penerima', 'hapus_telegram' => 'kelola_penerima', 'cari_telegram' => 'kelola_penerima',
         'tambah_email' => 'kelola_penerima', 'edit_email' => 'kelola_penerima', 'toggle_email' => 'kelola_penerima',
         'hapus_email' => 'kelola_penerima', 'uji_email' => 'kelola_penerima', 'uji_wa' => 'kelola_penerima', 'uji_telegram' => 'kelola_penerima',
-        'onedrive_mulai' => 'kelola_penerima', 'onedrive_cek' => 'kelola_penerima', 'onedrive_putuskan' => 'kelola_penerima',
         'arsip_tg_simpan' => 'kelola_penerima', 'arsip_tg_hapus' => 'kelola_penerima', 'arsip_tg_uji' => 'kelola_penerima', 'arsip_tg_cari' => 'kelola_penerima',
         'folder_manual_simpan' => 'kelola_penerima', 'folder_manual_hapus' => 'kelola_penerima',
-        'onedrive_sinkron' => 'kelola_penerima', 'onedrive_folder' => 'kelola_penerima', 'onedrive_folder_hapus' => 'kelola_penerima',
+        'onedrive_sinkron' => 'kelola_penerima',
     ];
     if (!boleh($hakAksi[$aksi] ?? 'kelola_pengguna')) {
         $pesanTolak = 'Akun Anda (' . labelPeran(peranSaya()) . ') tidak punya izin untuk melakukan aksi ini.';
@@ -287,7 +286,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 jsonKeluar(['ok' => true]);
             }
             selesaikanLampiran($pdo, (int) ($_POST['id'] ?? 0));
-            // Salin ke OneDrive (bila terhubung); kegagalan tidak membatalkan upload ke aplikasi
+            // Arsipkan ke grup Telegram (bila diatur); kegagalan tidak membatalkan upload ke aplikasi
             $od = onedriveSalinBaru($pdo, [(int) ($_POST['id'] ?? 0)]);
             if ($od && $od['gagal']) {
                 flash('warning', 'Lampiran tersimpan di aplikasi, tetapi belum masuk arsip (dicoba lagi otomatis): ' . $od['alasan']);
@@ -791,45 +790,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         kembali('penerima', [], 'onedrive');
     }
 
-    // --- 10. PENYIMPANAN ONEDRIVE (Akses Penuh) ---
-    if (str_starts_with($aksi, 'onedrive_')) {
+    // --- 10. ARSIPKAN LAMPIRAN LAMA / YANG GAGAL KE GRUP TELEGRAM (Akses Penuh) ---
+    if ($aksi === 'onedrive_sinkron') {
         try {
-            if ($aksi !== 'onedrive_sinkron' && !onedriveDiatur()) {
-                throw new RuntimeException('Isi ONEDRIVE_CLIENT_ID di Environment Variables terlebih dahulu.');
+            // Coba lagi semua yang gagal (hitungan percobaan direset), lalu kirim yang belum terarsip
+            $pdo->exec("UPDATE lampiran SET onedrive_coba = 0 WHERE onedrive_status = 'gagal'");
+            if (onedriveMode($pdo) === null) {
+                throw new RuntimeException('Arsip grup Telegram belum aktif.');
             }
-            if ($aksi === 'onedrive_mulai') {
-                onedriveMulaiHubung($pdo);
-                flash('info', 'Buka halaman login Microsoft, masukkan kodenya, lalu klik "Saya sudah login".');
-            } elseif ($aksi === 'onedrive_cek') {
-                $status = onedriveCekHubung($pdo);
-                $status === 'terhubung'
-                    ? flash('success', 'OneDrive terhubung. Lampiran baru akan otomatis disalin ke OneDrive.')
-                    : flash('warning', 'Belum terdeteksi login. Selesaikan login Microsoft dengan kode di bawah, lalu klik lagi.');
-            } elseif ($aksi === 'onedrive_folder') {
-                if (!onedriveSiap($pdo)) {
-                    throw new RuntimeException('Hubungkan akun Microsoft terlebih dahulu.');
-                }
-                $tujuan = onedriveSetelLink($pdo, (string) ($_POST['link_folder'] ?? ''));
-                flash('success', 'Folder tujuan diatur: "' . $tujuan['nama'] . '". Lampiran baru akan disalin ke folder ini.');
-            } elseif ($aksi === 'onedrive_folder_hapus') {
-                onedriveHapusTujuan($pdo);
-                flash('warning', 'Link folder dihapus. Lampiran baru disalin ke folder bawaan: ' . onedriveFolder() . '.');
-            } elseif ($aksi === 'onedrive_putuskan') {
-                onedrivePutuskan($pdo);
-                flash('warning', 'OneDrive diputuskan. Lampiran baru tidak lagi disalin (file yang sudah ada di OneDrive tetap aman).');
-            } else {
-                // Coba lagi semua yang gagal (hitungan percobaan direset), lalu salin yang belum tersimpan
-                $pdo->exec("UPDATE lampiran SET onedrive_coba = 0 WHERE onedrive_status = 'gagal'");
-                if (onedriveMode($pdo) === null) {
-                    throw new RuntimeException('Arsip OneDrive belum aktif.');
-                }
-                $hasil = onedriveSinkronTertunda($pdo, 15, true);
-                $sisa  = onedriveRingkasan($pdo);
-                flash($hasil['gagal'] ? 'warning' : 'success', ucfirst(labelArsip(onedriveMode($pdo))) . ": {$hasil['ok']} file" . ($hasil['gagal'] ? ", gagal {$hasil['gagal']}" : '')
-                    . ($sisa['belum'] + $sisa['gagal'] ? '. Masih ada ' . ($sisa['belum'] + $sisa['gagal']) . ' file, klik lagi untuk melanjutkan.' : '.'));
-            }
+            $hasil = onedriveSinkronTertunda($pdo, 15, true);
+            $sisa  = onedriveRingkasan($pdo);
+            flash($hasil['gagal'] ? 'warning' : 'success', ucfirst(labelArsip(onedriveMode($pdo))) . ": {$hasil['ok']} file" . ($hasil['gagal'] ? ", gagal {$hasil['gagal']}" : '')
+                . ($sisa['belum'] + $sisa['gagal'] ? '. Masih ada ' . ($sisa['belum'] + $sisa['gagal']) . ' file, klik lagi untuk melanjutkan.' : '.'));
         } catch (Throwable $e) {
-            flash('danger', 'OneDrive: ' . $e->getMessage());
+            flash('danger', 'Arsip lampiran: ' . $e->getMessage());
         }
         kembali('penerima', [], 'onedrive');
     }
@@ -992,9 +966,7 @@ if ($data_tampil) {
 }
 $buka_lampiran = (int) ($_GET['lampiran'] ?? 0);
 
-// --- ONEDRIVE: status salinan lampiran & kartu pengaturan (menu Penerima, Akses Penuh) ---
-$od_diatur = onedriveDiatur();
-$od_siap   = $od_diatur && onedriveSiap($pdo);
+// --- ARSIP LAMPIRAN: folder manual & arsip grup Telegram (kartu di menu Penerima, Akses Penuh) ---
 $od_mode   = onedriveMode($pdo);
 $od_manual = linkFolderManual($pdo);
 $od_manual_tb = $od_manual !== '' && jenisLinkFolder($od_manual) === 'terabox';
@@ -1697,20 +1669,20 @@ $judul_menu = ['beranda' => 'Beranda', 'unit' => 'Daftar Unit', 'penerima' => 'P
         <p class="catatan mx-0">Daftar penerima hanya bisa diubah oleh pengguna dengan Akses Penuh. Hubungi pengelola aplikasi bila ada nomor atau chat yang perlu ditambah atau diganti.</p>
     <?php endif; ?>
 
-    <?php if ($kelola_penerima): $od_kode = $od_diatur && !$od_siap ? onedriveKodeMenunggu($pdo) : null; ?>
+    <?php if ($kelola_penerima): ?>
     <!-- Arsip lampiran -->
     <div class="row mt-2">
     <div class="col-12">
     <section class="card" id="onedrive">
         <div class="card-header d-flex justify-content-between align-items-baseline">
             <h2><i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i> Arsip Lampiran</h2>
-            <span><?= ['graph' => 'otomatis · OneDrive', 'telegram' => 'otomatis · Telegram'][$od_mode] ?? ($od_manual !== '' ? 'manual' : 'belum aktif'); ?></span>
+            <span><?= $od_mode === 'telegram' ? 'otomatis · Telegram' : ($od_manual !== '' ? 'manual' : 'belum aktif'); ?></span>
         </div>
-        <p class="arsip-intro">Folder manual hanya menampilkan tombol <b>Buka folder</b> di jendela Lampiran. Arsip otomatis menyalin setiap lampiran baru lewat grup Telegram atau OneDrive langsung; bila keduanya aktif, OneDrive langsung yang dipakai.</p>
+        <p class="arsip-intro">Folder manual hanya menampilkan tombol <b>Buka folder</b> di jendela Lampiran. Arsip otomatis mengirim setiap lampiran baru sebagai file ke grup Telegram.</p>
         <div class="row g-0">
 
             <!-- 1. Folder manual -->
-            <div class="col-lg-4 panel-arsip">
+            <div class="col-lg-6 panel-arsip">
                 <h3 class="judul-panel"><i class="fa-solid fa-folder-open" aria-hidden="true"></i> Folder arsip <span class="badge tanda">manual</span>
                     <?php if ($od_manual !== ''): ?><span class="badge tanda aktif">tersimpan</span><?php endif; ?></h3>
                 <p class="ket">Simpan link folder OneDrive atau TeraBox. Di jendela Lampiran setiap unit muncul tombol <b>Buka folder</b>.</p>
@@ -1736,7 +1708,7 @@ $judul_menu = ['beranda' => 'Beranda', 'unit' => 'Daftar Unit', 'penerima' => 'P
             </div>
 
             <!-- 2. Grup Telegram -->
-            <div class="col-lg-4 panel-arsip">
+            <div class="col-lg-6 panel-arsip">
                 <h3 class="judul-panel"><i class="fa-brands fa-telegram" aria-hidden="true"></i> Grup Telegram <span class="badge tanda">otomatis</span>
                     <?php if ($od_mode === 'telegram'): ?><span class="badge tanda aktif">aktif</span><?php endif; ?></h3>
                 <p class="ket">Bot pengingat mengirim setiap lampiran baru sebagai file ke grup arsip. Untuk demo / data contoh.</p>
@@ -1746,7 +1718,6 @@ $judul_menu = ['beranda' => 'Beranda', 'unit' => 'Daftar Unit', 'penerima' => 'P
                     <?php if ($tg_arsip !== ''): $tg_nama = ambilPengaturan($pdo, 'arsip_telegram_nama'); ?>
                     <div class="status-panel">
                         Grup: <b><?= e($tg_nama ?: 'Grup arsip'); ?></b> <span class="mono">(<?= e($tg_arsip); ?>)</span>
-                        <?php if ($od_mode === 'graph'): ?><br><span class="teks-merah">Tidak dipakai karena OneDrive langsung sedang aktif.</span><?php endif; ?>
                         <?php if ($od_mode === 'telegram'): $od_r = onedriveRingkasan($pdo); ?>
                         <br>Terarsip <b><?= $od_r['ok']; ?></b> · gagal <b class="<?= $od_r['gagal'] ? 'teks-merah' : ''; ?>"><?= $od_r['gagal']; ?></b> · lampiran lama <b><?= $od_r['belum']; ?></b>
                         <?php endif; ?>
@@ -1782,65 +1753,6 @@ $judul_menu = ['beranda' => 'Beranda', 'unit' => 'Daftar Unit', 'penerima' => 'P
                 <?php endif; ?>
             </div>
 
-            <!-- 3. OneDrive kantor (langsung, butuh Client ID dari tim IT) -->
-            <div class="col-lg-4 panel-arsip">
-            <?php if ($od_siap): $od_r = onedriveRingkasan($pdo); $od_tujuan = onedriveTujuan($pdo); ?>
-                <h3 class="judul-panel"><i class="fa-brands fa-microsoft" aria-hidden="true"></i> OneDrive langsung <span class="badge tanda">otomatis</span> <span class="badge tanda aktif">aktif</span></h3>
-                <div class="status-panel">
-                    Akun: <b class="text-break"><?= e((string) ambilPengaturan($pdo, 'onedrive_akun')); ?></b><br>
-                    Folder:
-                    <?php if ($od_tujuan): ?>
-                        <?= $od_tujuan['url'] ? '<a href="' . e($od_tujuan['url']) . '" target="_blank" rel="noopener"><b>' . e($od_tujuan['nama']) . '</b></a>' : '<b>' . e($od_tujuan['nama']) . '</b>'; ?>
-                    <?php else: ?>
-                        <span class="mono"><?= e(onedriveFolder()); ?></span> <span class="redup">(bawaan)</span>
-                    <?php endif; ?><br>
-                    Tersimpan <b><?= $od_r['ok']; ?></b> · menunggu <b><?= $od_r['belum']; ?></b> · gagal <b class="<?= $od_r['gagal'] ? 'teks-merah' : ''; ?>"><?= $od_r['gagal']; ?></b>
-                </div>
-                <form method="POST" action="dashboard.php" class="mt-3"><?= csrf_field(); ?><input type="hidden" name="aksi" value="onedrive_folder">
-                    <label for="link-folder" class="label-kecil"><?= $od_tujuan ? 'Ganti folder tujuan' : 'Link folder tujuan'; ?></label>
-                    <div class="baris-input">
-                        <input type="url" id="link-folder" name="link_folder" required maxlength="2000" class="form-control" placeholder="https://…sharepoint.com/:f:/g/…">
-                        <button type="submit" class="btn btn-outline-secondary">Simpan</button>
-                    </div>
-                </form>
-                <div class="aksi-panel">
-                    <?php if ($od_r['belum'] + $od_r['gagal']): ?>
-                    <form method="POST" action="dashboard.php"><?= csrf_field(); ?><input type="hidden" name="aksi" value="onedrive_sinkron">
-                        <button type="submit" class="btn btn-outline-secondary btn-sm">Salin yang belum tersimpan</button></form>
-                    <?php endif; ?>
-                    <?php if ($od_tujuan): ?>
-                    <form method="POST" action="dashboard.php" onsubmit="return confirm('Hapus link folder dan kembali ke folder bawaan?')"><?= csrf_field(); ?>
-                        <input type="hidden" name="aksi" value="onedrive_folder_hapus"><button type="submit" class="btn btn-link btn-sm">Folder bawaan</button></form>
-                    <?php endif; ?>
-                    <form method="POST" action="dashboard.php" onsubmit="return confirm('Putuskan OneDrive? Lampiran baru tidak akan disalin lagi.')"><?= csrf_field(); ?>
-                        <input type="hidden" name="aksi" value="onedrive_putuskan"><button type="submit" class="btn btn-link btn-sm teks-merah">Putuskan</button></form>
-                </div>
-                <p class="ket mt-2 mb-0">Lampiran baru langsung disalin saat diunggah; yang gagal dicoba lagi setiap pagi.</p>
-            <?php else: ?>
-                <h3 class="judul-panel"><i class="fa-brands fa-microsoft" aria-hidden="true"></i> OneDrive langsung <span class="badge tanda">otomatis</span></h3>
-                <p class="ket">Setiap lampiran baru disalin ke folder OneDrive kantor memakai akun Microsoft yang dihubungkan.</p>
-                <?php if (!$od_diatur): ?>
-                    <p class="ket mb-0">Butuh <span class="mono">ONEDRIVE_CLIENT_ID</span> dari tim IT. Langkahnya ada di README bagian "Salinan lampiran ke OneDrive".</p>
-                <?php endif; ?>
-                <?php if ($od_diatur): ?>
-                <div>
-                    <?php if ($od_kode): ?>
-                    <ol class="ket ps-3 mb-2">
-                        <li>Buka <a href="<?= e($od_kode['url']); ?>" target="_blank" rel="noopener"><?= e(preg_replace('#^https?://#', '', $od_kode['url'])); ?></a></li>
-                        <li>Masukkan kode <b class="mono od-kode"><?= e($od_kode['kode']); ?></b>, lalu login dengan akun Microsoft pemilik OneDrive.</li>
-                        <li>Kembali ke sini dan klik tombol di bawah.</li>
-                    </ol>
-                    <form method="POST" action="dashboard.php" class="d-inline"><?= csrf_field(); ?><input type="hidden" name="aksi" value="onedrive_cek">
-                        <button type="submit" class="btn btn-primary btn-sm">Saya sudah login</button></form>
-                    <span class="ket ms-2">Kode berlaku sampai <?= date('H.i', (int) $od_kode['berlaku']); ?></span>
-                    <?php else: ?>
-                    <form method="POST" action="dashboard.php"><?= csrf_field(); ?><input type="hidden" name="aksi" value="onedrive_mulai">
-                        <button type="submit" class="btn btn-outline-secondary btn-sm w-100"><i class="fa-brands fa-microsoft" aria-hidden="true"></i> Hubungkan OneDrive</button></form>
-                    <?php endif; ?>
-                </div>
-                <?php endif; ?>
-            <?php endif; ?>
-            </div>
         </div>
     </section>
     </div>
