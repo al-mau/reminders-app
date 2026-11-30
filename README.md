@@ -46,6 +46,8 @@ File JSON tidak bisa diberi komentar, jadi penjelasannya ditulis di sini:
    Token Fonnte/Telegram, SMTP, dan `NOTIF_VIA` juga bisa diisi dari aplikasi (lihat *Pengaturan Environment Variable* di bawah).
 3. **Cron** — di cron-job.org set URL:
    `https://<domain-vercel>/cron_wa_reminder.php?key=<CRON_SECRET>` (misal setiap hari 07:00 WIB).
+   Tombol **Kirim jatuh tempo** (Daftar Unit / Beranda) mengirim pesan yang sama kapan saja: semua unit belum selesai
+   yang tenggatnya hari ini & besok, lewat saluran yang dicentang. Unit yang terkirim tidak dikirim ulang oleh cron di hari yang sama.
 4. **Lokal (XAMPP)** — import database lewat `database/import_ke_xampp.bat` (atau phpMyAdmin → Import `database/reminders_db.sql`), salin `.env.xampp.example` menjadi `.env`, lalu buka `http://localhost/reminders-app/api/login.php`. Detail: `database/CARA_PAKAI.txt`.
 
 > Kredensial tidak boleh ditulis di kode. File `.env` sudah masuk `.gitignore`.
@@ -76,6 +78,7 @@ Setiap akun punya salah satu dari **dua** hak akses: **Akses Penuh** atau **Akse
 | Tambah & edit unit (termasuk perpanjang deadline) | ✓ | ✓ |
 | Tandai selesai / batalkan | ✓ | ✓ |
 | Kirim pengingat sekarang (WhatsApp / Telegram) | ✓ | ✓ |
+| Kirim jatuh tempo: semua unit tenggat hari ini & besok dalam 1 pesan | ✓ | ✓ |
 | Unggah lampiran | ✓ | ✓ |
 | Hapus unit & lampiran | ✓ | ✓ |
 | Kelola penerima WhatsApp & Telegram | ✓ | – |

@@ -193,7 +193,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     // --- HAK AKSES per aksi (lihat lib/peran.php). Aksi yang tidak terdaftar hanya untuk Admin. ---
     $hakAksi = [
-        'simpan' => 'kelola_unit', 'update' => 'kelola_unit', 'kirim_wa' => 'kelola_unit',
+        'simpan' => 'kelola_unit', 'update' => 'kelola_unit', 'kirim_wa' => 'kelola_unit', 'kirim_jatuh_tempo' => 'kelola_unit',
         'tandai_selesai' => 'kelola_unit', 'batal_selesai' => 'kelola_unit', 'upload_lampiran' => 'kelola_unit',
         'lampiran_mulai' => 'kelola_unit', 'lampiran_bagian' => 'kelola_unit', 'lampiran_selesai' => 'kelola_unit',
         'hapus' => 'hapus_data', 'hapus_lampiran' => 'hapus_data',
@@ -382,6 +382,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('success', $hasil['pesan'] . '.');
         }
         kembali('unit', ['status' => $hasil['ok'] ? 'wa_sent' : 'wa_failed']);
+    }
+
+    // --- 4a. KIRIM PENGINGAT JATUH TEMPO: semua unit yang masuk jangka pengingat otomatis
+    // (tenggat hari ini & besok, belum selesai) dalam 1 pesan, isi sama dengan pesan otomatis jam 07.00.
+    // Unit yang berhasil dikirim ditandai terkirim hari ini, sehingga pengingat otomatis tidak mengirim ulang.
+    if ($aksi === 'kirim_jatuh_tempo') {
+        $asal = ($_POST['asal'] ?? '') === 'beranda' ? 'beranda' : 'unit';
+        $rows = unitJatuhTempo($pdo, false);   // lib/fonnte.php; termasuk yang sudah terkirim otomatis hari ini
+        if (!$rows) {
+            flash('info', 'Tidak ada unit yang jatuh tempo hari ini atau besok.');
+            kembali($asal);
+        }
+        $via = array_values(array_intersect(saluranSiap(), (array) ($_POST['via'] ?? [])));
+        if (!$via) {
+            flash('warning', 'Pilih minimal satu saluran pengiriman yang sudah diatur.');
+            kembali($asal);
+        }
+        $hasil = kirimWhatsApp(pesanPengingatGabungan($rows), 'manual', ringkasanUnit($rows), $via);
+        if ($hasil['ok']) {
+            tandaiTerkirimHariIni($pdo, $rows);
+            flash('success', 'Pengingat ' . count($rows) . ' unit jatuh tempo terkirim. ' . $hasil['pesan'] . '. Pengingat otomatis hari ini tidak mengirim ulang unit tersebut.');
+        } else {
+            flash('danger', 'Pengingat jatuh tempo gagal dikirim: ' . $hasil['pesan']);
+        }
+        kembali($asal);
     }
 
     // --- 4b. TANDAI SELESAI / BATALKAN ---
@@ -1029,6 +1054,8 @@ $nama_email    = array_column($email_list, 'nama', 'email');
 $saluran_notif = saluranNotifikasi(); // contoh ['wa'], ['wa', 'telegram', 'email'] (NOTIF_VIA)
 // Saluran yang bisa dipilih di tombol kirim manual (token / SMTP sudah diisi)
 $saluran_siap  = saluranSiap();
+// Unit dalam jangka pengingat otomatis (tenggat hari ini & besok, belum selesai) untuk tombol "Kirim jatuh tempo"
+$jatuh_tempo   = boleh('kelola_unit') ? unitJatuhTempo($pdo, false) : [];
 
 // --- PESAN NOTIFIKASI ---
 $alerts = [
@@ -1269,8 +1296,14 @@ $judul_menu = ['beranda' => 'Beranda', 'unit' => 'Daftar Unit', 'penerima' => 'P
         </div>
         <div class="d-flex align-items-center gap-2">
             <?= loncengUnit($belum_selesai); ?>
+            <?php if (($menu === 'unit' || $menu === 'beranda') && boleh('kelola_unit')): ?>
+                <button type="button" class="btn btn-outline-secondary text-nowrap" data-bs-toggle="modal" data-bs-target="#modalJatuhTempo"
+                    <?= $jatuh_tempo ? '' : 'disabled'; ?> title="<?= $jatuh_tempo ? 'Kirim satu pengingat berisi semua unit yang tenggatnya hari ini & besok' : 'Tidak ada unit yang tenggatnya hari ini atau besok'; ?>">
+                    <i class="fa-solid fa-paper-plane me-1"></i><span class="d-none d-sm-inline">Kirim jatuh tempo</span><span class="d-sm-none">Jatuh tempo</span><span class="badge text-bg-light ms-2"><?= count($jatuh_tempo); ?></span>
+                </button>
+            <?php endif; ?>
             <?php if ($menu === 'unit' && boleh('kelola_unit')): ?>
-                <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#modalTambah">+ Tambah unit</button>
+                <button type="button" class="btn btn-primary text-nowrap" data-bs-toggle="modal" data-bs-target="#modalTambah">+ Tambah unit</button>
             <?php endif; ?>
         </div>
     </div>
@@ -2027,6 +2060,48 @@ $judul_menu = ['beranda' => 'Beranda', 'unit' => 'Daftar Unit', 'penerima' => 'P
         input.select();
     });
     </script>
+<?php endif; ?>
+
+<?php if (($menu === 'unit' || $menu === 'beranda') && $jatuh_tempo): ?>
+    <?php $centang_jt = array_intersect($saluran_notif, $saluran_siap) ?: $saluran_siap; $hari_ini_jt = date('Y-m-d'); ?>
+    <!-- Popup Kirim Pengingat Jatuh Tempo: semua unit tenggat hari ini & besok dalam satu pesan -->
+    <div class="modal fade" id="modalJatuhTempo" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content">
+                <form method="POST" action="dashboard.php" onsubmit="this.querySelector('[type=submit]').disabled = true;">
+                    <div class="modal-header">
+                        <h5 class="modal-title">Kirim pengingat jatuh tempo</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                    </div>
+                    <div class="modal-body">
+                        <?= csrf_field(); ?>
+                        <input type="hidden" name="aksi" value="kirim_jatuh_tempo">
+                        <input type="hidden" name="asal" value="<?= e($menu); ?>">
+                        <p class="mb-2"><?= count($jatuh_tempo); ?> unit belum selesai dengan tenggat hari ini atau besok dikirim dalam <b>satu pesan</b>, sama seperti pengingat otomatis pukul 07.00:</p>
+                        <ul class="mb-3 ps-3">
+                            <?php foreach ($jatuh_tempo as $u): ?>
+                                <li><?= e('(' . $u['kode_unit'] . ') ' . $u['nama_unit']); ?>
+                                    <small class="redup">· <?= $u['tanggal_akhir'] === $hari_ini_jt ? 'hari ini' : 'besok'; ?><?= $u['terakhir_dikirim'] === $hari_ini_jt ? ' · sudah diingatkan hari ini' : ''; ?></small></li>
+                            <?php endforeach; ?>
+                        </ul>
+                        <div class="label-kecil mb-2">Kirim lewat</div>
+                        <?php foreach (['wa' => 'WhatsApp', 'telegram' => 'Telegram', 'email' => 'Email'] as $kode => $nama): $bisa = in_array($kode, $saluran_siap, true); ?>
+                            <div class="form-check mb-2">
+                                <input class="form-check-input" type="checkbox" name="via[]" value="<?= $kode; ?>" id="jtVia_<?= $kode; ?>"
+                                    <?= $bisa ? (in_array($kode, $centang_jt, true) ? 'checked' : '') : 'disabled'; ?>>
+                                <label class="form-check-label" for="jtVia_<?= $kode; ?>"><?= $nama; ?><?= $bisa ? '' : ' <small class="redup">(belum diatur)</small>'; ?></label>
+                            </div>
+                        <?php endforeach; ?>
+                        <div class="form-text">Pesan dikirim ke semua penerima aktif pada saluran yang dicentang. Setelah terkirim, pengingat otomatis hari ini tidak mengirim ulang unit-unit ini.</div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-link" data-bs-dismiss="modal">Batal</button>
+                        <button type="submit" class="btn btn-primary">Kirim</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
 <?php endif; ?>
 
 <?php if ($menu === 'unit'): ?>
