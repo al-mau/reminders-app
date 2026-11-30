@@ -394,6 +394,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('info', 'Tidak ada unit yang jatuh tempo hari ini atau besok.');
             kembali($asal);
         }
+        // Hanya unit yang dicentang di popup; id dari form dicocokkan lagi dengan daftar jatuh tempo di server
+        $dipilih = array_map('intval', (array) ($_POST['unit'] ?? []));
+        $rows    = array_values(array_filter($rows, static fn($r) => in_array((int) $r['id'], $dipilih, true)));
+        if (!$rows) {
+            flash('warning', 'Pilih minimal satu unit yang akan diingatkan.');
+            kembali($asal);
+        }
         $via = array_values(array_intersect(saluranSiap(), (array) ($_POST['via'] ?? [])));
         if (!$via) {
             flash('warning', 'Pilih minimal satu saluran pengiriman yang sudah diatur.');
@@ -2077,13 +2084,23 @@ $judul_menu = ['beranda' => 'Beranda', 'unit' => 'Daftar Unit', 'penerima' => 'P
                         <?= csrf_field(); ?>
                         <input type="hidden" name="aksi" value="kirim_jatuh_tempo">
                         <input type="hidden" name="asal" value="<?= e($menu); ?>">
-                        <p class="mb-2"><?= count($jatuh_tempo); ?> unit belum selesai dengan tenggat hari ini atau besok dikirim dalam <b>satu pesan</b>, sama seperti pengingat otomatis pukul 07.00:</p>
-                        <ul class="mb-3 ps-3">
-                            <?php foreach ($jatuh_tempo as $u): ?>
-                                <li><?= e('(' . $u['kode_unit'] . ') ' . $u['nama_unit']); ?>
-                                    <small class="redup">· <?= $u['tanggal_akhir'] === $hari_ini_jt ? 'hari ini' : 'besok'; ?><?= $u['terakhir_dikirim'] === $hari_ini_jt ? ' · sudah diingatkan hari ini' : ''; ?></small></li>
+                        <p class="mb-3">Unit yang dicentang dikirim dalam <b>satu pesan</b>, sama seperti pengingat otomatis pukul 07.00.</p>
+                        <div class="d-flex justify-content-between align-items-baseline mb-2">
+                            <div class="label-kecil">Unit (tenggat hari ini &amp; besok)</div>
+                            <div class="form-check mb-0">
+                                <input class="form-check-input" type="checkbox" id="jtSemua" checked data-jt-semua>
+                                <label class="form-check-label small" for="jtSemua">Pilih semua</label>
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <?php foreach ($jatuh_tempo as $u): $idu = (int) $u['id']; ?>
+                                <div class="form-check mb-2">
+                                    <input class="form-check-input" type="checkbox" name="unit[]" value="<?= $idu; ?>" id="jtUnit_<?= $idu; ?>" checked data-jt-unit>
+                                    <label class="form-check-label" for="jtUnit_<?= $idu; ?>"><?= e('(' . $u['kode_unit'] . ') ' . $u['nama_unit']); ?>
+                                        <small class="redup">· <?= $u['tanggal_akhir'] === $hari_ini_jt ? 'hari ini' : 'besok'; ?><?= $u['terakhir_dikirim'] === $hari_ini_jt ? ' · sudah diingatkan hari ini' : ''; ?></small></label>
+                                </div>
                             <?php endforeach; ?>
-                        </ul>
+                        </div>
                         <div class="label-kecil mb-2">Kirim lewat</div>
                         <?php foreach (['wa' => 'WhatsApp', 'telegram' => 'Telegram', 'email' => 'Email'] as $kode => $nama): $bisa = in_array($kode, $saluran_siap, true); ?>
                             <div class="form-check mb-2">
@@ -2092,16 +2109,35 @@ $judul_menu = ['beranda' => 'Beranda', 'unit' => 'Daftar Unit', 'penerima' => 'P
                                 <label class="form-check-label" for="jtVia_<?= $kode; ?>"><?= $nama; ?><?= $bisa ? '' : ' <small class="redup">(belum diatur)</small>'; ?></label>
                             </div>
                         <?php endforeach; ?>
-                        <div class="form-text">Pesan dikirim ke semua penerima aktif pada saluran yang dicentang. Setelah terkirim, pengingat otomatis hari ini tidak mengirim ulang unit-unit ini.</div>
+                        <div class="form-text">Pesan dikirim ke semua penerima aktif pada saluran yang dicentang. Setelah terkirim, pengingat otomatis hari ini tidak mengirim ulang unit yang dicentang.</div>
                     </div>
                     <div class="modal-footer">
                         <button type="button" class="btn btn-link" data-bs-dismiss="modal">Batal</button>
-                        <button type="submit" class="btn btn-primary">Kirim</button>
+                        <button type="submit" class="btn btn-primary" data-jt-kirim>Kirim <?= count($jatuh_tempo); ?> unit</button>
                     </div>
                 </form>
             </div>
         </div>
     </div>
+    <script>
+    // Popup jatuh tempo: "Pilih semua" & jumlah unit di tombol Kirim mengikuti centang unit
+    (() => {
+        const modal = document.getElementById('modalJatuhTempo');
+        const semua = modal.querySelector('[data-jt-semua]');
+        const unit = [...modal.querySelectorAll('[data-jt-unit]')];
+        const kirim = modal.querySelector('[data-jt-kirim]');
+        const segarkan = () => {
+            const n = unit.filter((c) => c.checked).length;
+            semua.checked = n === unit.length;
+            semua.indeterminate = n > 0 && n < unit.length;
+            kirim.textContent = n ? 'Kirim ' + n + ' unit' : 'Pilih unit';
+            kirim.disabled = n === 0;
+        };
+        semua.addEventListener('change', () => { unit.forEach((c) => { c.checked = semua.checked; }); segarkan(); });
+        unit.forEach((c) => c.addEventListener('change', segarkan));
+        segarkan();
+    })();
+    </script>
 <?php endif; ?>
 
 <?php if ($menu === 'unit'): ?>
