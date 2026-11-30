@@ -395,3 +395,7 @@ body.auth .kaki { padding: 16px 0 0; color: var(--side-redup); }
 
 /* Popup ringkasan Environment Variable (users.php): di HP nama variabel dan keterangannya bersusun */
 @media (max-width: 575.98px) { .tabel-ringkas td:first-child { border-bottom: 0; padding-bottom: 0; } }
+
+/* Pilihan penerima di popup kirim manual (di bawah saluran yang dicentang) */
+.pilih-penerima { margin: 4px 0 10px 1.6rem; padding-left: 12px; border-left: 2px solid var(--garis); }
+.pilih-penerima .form-check { margin-bottom: 2px; font-size: 14.5px; }

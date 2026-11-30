@@ -185,9 +185,12 @@ function cariChatTelegram(): array
  * @param string $ringkasan Daftar unit yang diingatkan, untuk riwayat
  * @param array|null $saluran daftar saluran ('wa', 'telegram', 'email'); null = ikut NOTIF_VIA
  *                            (dipakai tombol kirim manual yang memilih saluran sendiri)
+ * @param array|null $pilihan penerima terpilih per saluran, contoh ['wa' => ['6281..'], 'email' => ['a@b.c']];
+ *                            saluran yang tidak ada di sini dikirim ke semua penerima aktif. Nilai yang bukan
+ *                            penerima aktif diabaikan (dicocokkan lagi dengan daftar penerima).
  * @return array{ok: bool, pesan: string}  ok = minimal satu saluran berhasil
  */
-function kirimWhatsApp(string $pesan, string $jenis = 'manual', string $ringkasan = '', ?array $saluran = null): array
+function kirimWhatsApp(string $pesan, string $jenis = 'manual', string $ringkasan = '', ?array $saluran = null, ?array $pilihan = null): array
 {
     global $pdo;
 
@@ -198,14 +201,14 @@ function kirimWhatsApp(string $pesan, string $jenis = 'manual', string $ringkasa
     $catatan   = [];
 
     if (in_array('wa', $saluran, true)) {
-        $target = implode(',', daftarNomorPenerima());
+        $target = implode(',', saringPilihan(daftarNomorPenerima(), $pilihan['wa'] ?? null));
         $hasil  = kirimKeFonnte($pesan, $target);
         $catatan[] = ['saluran' => 'wa', 'penerima' => $target !== '' ? $target : '-'] + $hasil;
         $semua['WhatsApp'] = $hasil;
     }
 
     if (in_array('telegram', $saluran, true)) {
-        $chat  = daftarChatTelegram();
+        $chat  = saringPilihan(daftarChatTelegram(), $pilihan['telegram'] ?? null);
         $hasil = kirimKeTelegram($pesan, $chat);
         // Penerima Telegram dicatat dengan awalan "tg:" agar riwayat bisa membedakannya dari nomor WA
         $catatan[] = ['saluran' => 'telegram', 'penerima' => $chat ? 'tg:' . implode(',tg:', $chat) : '-'] + $hasil;
@@ -213,7 +216,7 @@ function kirimWhatsApp(string $pesan, string $jenis = 'manual', string $ringkasa
     }
 
     if (in_array('email', $saluran, true)) {
-        $alamat = daftarEmailPenerima();
+        $alamat = saringPilihan(daftarEmailPenerima(), $pilihan['email'] ?? null);
         $hasil  = kirimKeEmail($pesan, $alamat, subjekEmail($ringkasan));
         // Penerima Email dicatat dengan awalan "em:" agar riwayat bisa membedakannya dari nomor WA
         $catatan[] = ['saluran' => 'email', 'penerima' => $alamat ? 'em:' . implode(',em:', $alamat) : '-'] + $hasil;
@@ -575,4 +578,24 @@ function tandaiTerkirimHariIni(PDO $pdo, array $rows): void
         $pdo->prepare("UPDATE deadline SET pengingat = 'sent', terakhir_dikirim = ? WHERE id IN (" . implode(',', $ids) . ")")
             ->execute([date('Y-m-d')]);
     }
+}
+
+/** Penerima aktif yang dipilih: $dipilih null = semua penerima aktif; selain itu hanya yang ada di keduanya */
+function saringPilihan(array $aktif, ?array $dipilih): array
+{
+    return $dipilih === null ? $aktif : array_values(array_intersect($aktif, array_map('strval', $dipilih)));
+}
+
+/**
+ * Penerima aktif per saluran dari menu Penerima, untuk pilihan penerima di popup kirim manual.
+ * @return array{wa: list<array{id:int,nama:string,nilai:string}>, telegram: list<array>, email: list<array>}
+ */
+function penerimaAktifPerSaluran(PDO $pdo): array
+{
+    $sumber = ['wa' => ['wa_penerima', 'nomor'], 'telegram' => ['telegram_penerima', 'chat_id'], 'email' => ['email_penerima', 'email']];
+    $hasil  = [];
+    foreach ($sumber as $saluran => [$tabel, $kolom]) {
+        $hasil[$saluran] = $pdo->query("SELECT id, nama, $kolom AS nilai FROM $tabel WHERE aktif = 1 ORDER BY id")->fetchAll();
+    }
+    return $hasil;
 }

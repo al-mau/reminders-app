@@ -157,6 +157,64 @@ function kembali(string $menu, array $tambah = [], string $jangkar = ''): void
     exit;
 }
 
+/**
+ * Penerima yang dicentang di popup kirim manual, per saluran yang dipilih (name="penerima_wa[]" dst, berisi id).
+ * Id dicocokkan dengan penerima aktif di database. Saluran tanpa penerima di menu Penerima (memakai cadangan
+ * WA_TARGET / TELEGRAM_CHAT_ID / EMAIL_TARGET) tidak dibatasi.
+ * @return array|string pilihan untuk kirimWhatsApp(), atau pesan kesalahan
+ */
+function pilihanPenerimaDariPost(PDO $pdo, array $via)
+{
+    $nama   = ['wa' => 'WhatsApp', 'telegram' => 'Telegram', 'email' => 'Email'];
+    $aktif  = penerimaAktifPerSaluran($pdo);   // lib/fonnte.php
+    $pilihan = [];
+    foreach ($via as $saluran) {
+        if (!$aktif[$saluran]) {
+            continue;
+        }
+        $id = array_map('intval', (array) ($_POST['penerima_' . $saluran] ?? []));
+        $pilihan[$saluran] = array_values(array_map(static fn($p) => (string) $p['nilai'],
+            array_filter($aktif[$saluran], static fn($p) => in_array((int) $p['id'], $id, true))));
+        if (!$pilihan[$saluran]) {
+            return 'Pilih minimal satu penerima ' . $nama[$saluran] . '.';
+        }
+    }
+    return $pilihan;
+}
+
+/**
+ * Bagian "Kirim lewat" di popup kirim manual: centang saluran, dan di bawah setiap saluran yang dicentang
+ * daftar penerima aktifnya (awalnya semua tercentang). $awalan membedakan id antar popup.
+ */
+function blokKirimLewat(string $awalan, array $centang, array $siap, array $penerima): string
+{
+    $nama = ['wa' => 'WhatsApp', 'telegram' => 'Telegram', 'email' => 'Email'];
+    $html = '';
+    foreach ($nama as $kode => $label) {
+        $bisa = in_array($kode, $siap, true);
+        $on   = $bisa && in_array($kode, $centang, true);
+        $html .= '<div class="mb-2" data-saluran><div class="form-check">'
+            . '<input class="form-check-input" type="checkbox" name="via[]" value="' . $kode . '" id="' . $awalan . 'Via_' . $kode . '" data-saluran-cek'
+            . ($bisa ? ($on ? ' checked' : '') : ' disabled') . '>'
+            . '<label class="form-check-label" for="' . $awalan . 'Via_' . $kode . '">' . $label
+            . ($bisa ? '' : ' <small class="redup">(belum diatur)</small>') . '</label></div>';
+        if ($bisa && !empty($penerima[$kode])) {
+            $html .= '<div class="pilih-penerima" data-saluran-penerima' . ($on ? '' : ' hidden') . '>';
+            foreach ($penerima[$kode] as $p) {
+                $id = $awalan . 'P_' . $kode . '_' . (int) $p['id'];
+                $html .= '<div class="form-check"><input class="form-check-input" type="checkbox" name="penerima_' . $kode . '[]" value="'
+                    . (int) $p['id'] . '" id="' . $id . '" checked><label class="form-check-label" for="' . $id . '">' . e($p['nama'])
+                    . ' <small class="redup">' . e($p['nilai']) . '</small></label></div>';
+            }
+            $html .= '</div>';
+        } elseif ($bisa) {
+            $html .= '<div class="pilih-penerima"><small class="redup">Belum ada penerima di menu Penerima; memakai penerima cadangan dari pengaturan.</small></div>';
+        }
+        $html .= '</div>';
+    }
+    return $html;
+}
+
 /** Menu halaman asal form (dari alamat halaman sebelumnya), untuk aksi yang bisa datang dari menu mana saja */
 function menuAsal(): string
 {
@@ -374,8 +432,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             kembali('unit');
         }
 
+        $pilihan = pilihanPenerimaDariPost($pdo, $via);
+        if (is_string($pilihan)) {
+            flash('warning', $pilihan);
+            kembali('unit');
+        }
+
         // Kirim manual tidak mengubah status pengingat unit (pengingat otomatis tetap berjalan sesuai jadwal)
-        $hasil = kirimWhatsApp($pesan, 'manual', $label, $via);
+        $hasil = kirimWhatsApp($pesan, 'manual', $label, $via, $pilihan);
         if (!$hasil['ok']) {
             $_SESSION['flash_wa_error'] = $hasil['pesan'];
         } else {
@@ -384,9 +448,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         kembali('unit', ['status' => $hasil['ok'] ? 'wa_sent' : 'wa_failed']);
     }
 
-    // --- 4a. KIRIM PENGINGAT JATUH TEMPO: semua unit yang masuk jangka pengingat otomatis
+    // --- 4a. KIRIM PENGINGAT JATUH TEMPO: unit yang dicentang dari jangka pengingat otomatis
     // (tenggat hari ini & besok, belum selesai) dalam 1 pesan, isi sama dengan pesan otomatis jam 07.00.
-    // Unit yang berhasil dikirim ditandai terkirim hari ini, sehingga pengingat otomatis tidak mengirim ulang.
+    // Sama seperti kirim manual per unit: status pengingat unit tidak diubah (pengingat otomatis tetap berjalan).
     if ($aksi === 'kirim_jatuh_tempo') {
         $asal = ($_POST['asal'] ?? '') === 'beranda' ? 'beranda' : 'unit';
         $rows = unitJatuhTempo($pdo, false);   // lib/fonnte.php; termasuk yang sudah terkirim otomatis hari ini
@@ -406,10 +470,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('warning', 'Pilih minimal satu saluran pengiriman yang sudah diatur.');
             kembali($asal);
         }
-        $hasil = kirimWhatsApp(pesanPengingatGabungan($rows), 'manual', ringkasanUnit($rows), $via);
+        $pilihan = pilihanPenerimaDariPost($pdo, $via);
+        if (is_string($pilihan)) {
+            flash('warning', $pilihan);
+            kembali($asal);
+        }
+        $hasil = kirimWhatsApp(pesanPengingatGabungan($rows), 'manual', ringkasanUnit($rows), $via, $pilihan);
         if ($hasil['ok']) {
-            tandaiTerkirimHariIni($pdo, $rows);
-            flash('success', 'Pengingat ' . count($rows) . ' unit jatuh tempo terkirim. ' . $hasil['pesan'] . '. Pengingat otomatis hari ini tidak mengirim ulang unit tersebut.');
+            flash('success', 'Pengingat ' . count($rows) . ' unit jatuh tempo terkirim. ' . $hasil['pesan'] . '.');
         } else {
             flash('danger', 'Pengingat jatuh tempo gagal dikirim: ' . $hasil['pesan']);
         }
@@ -1063,6 +1131,8 @@ $saluran_notif = saluranNotifikasi(); // contoh ['wa'], ['wa', 'telegram', 'emai
 $saluran_siap  = saluranSiap();
 // Unit dalam jangka pengingat otomatis (tenggat hari ini & besok, belum selesai) untuk tombol "Kirim jatuh tempo"
 $jatuh_tempo   = boleh('kelola_unit') ? unitJatuhTempo($pdo, false) : [];
+// Penerima aktif per saluran untuk pilihan penerima di popup kirim manual
+$penerima_pilihan = boleh('kelola_unit') ? penerimaAktifPerSaluran($pdo) : ['wa' => [], 'telegram' => [], 'email' => []];
 
 // --- PESAN NOTIFIKASI ---
 $alerts = [
@@ -2069,6 +2139,25 @@ $judul_menu = ['beranda' => 'Beranda', 'unit' => 'Daftar Unit', 'penerima' => 'P
     </script>
 <?php endif; ?>
 
+<?php if (($menu === 'unit' || $menu === 'beranda') && boleh('kelola_unit')): ?>
+    <script>
+    // Popup kirim manual: daftar penerima tampil di bawah saluran yang dicentang
+    document.addEventListener('change', (ev) => {
+        const cek = ev.target.closest('[data-saluran-cek]');
+        const daftar = cek && cek.closest('[data-saluran]').querySelector('[data-saluran-penerima]');
+        if (daftar) daftar.hidden = !cek.checked;
+    });
+    // Siap kirim bila minimal satu saluran dicentang dan setiap saluran tercentang punya penerima tercentang
+    window.saluranValid = (form) => {
+        const dipilih = [...form.querySelectorAll('[data-saluran]')].filter((b) => b.querySelector('[data-saluran-cek]:checked'));
+        return dipilih.length > 0 && dipilih.every((b) => {
+            const daftar = b.querySelector('[data-saluran-penerima]');
+            return !daftar || daftar.querySelector('input:checked');
+        });
+    };
+    </script>
+<?php endif; ?>
+
 <?php if (($menu === 'unit' || $menu === 'beranda') && $jatuh_tempo): ?>
     <?php $centang_jt = array_intersect($saluran_notif, $saluran_siap) ?: $saluran_siap; $hari_ini_jt = date('Y-m-d'); ?>
     <!-- Popup Kirim Pengingat Jatuh Tempo: semua unit tenggat hari ini & besok dalam satu pesan -->
@@ -2102,14 +2191,8 @@ $judul_menu = ['beranda' => 'Beranda', 'unit' => 'Daftar Unit', 'penerima' => 'P
                             <?php endforeach; ?>
                         </div>
                         <div class="label-kecil mb-2">Kirim lewat</div>
-                        <?php foreach (['wa' => 'WhatsApp', 'telegram' => 'Telegram', 'email' => 'Email'] as $kode => $nama): $bisa = in_array($kode, $saluran_siap, true); ?>
-                            <div class="form-check mb-2">
-                                <input class="form-check-input" type="checkbox" name="via[]" value="<?= $kode; ?>" id="jtVia_<?= $kode; ?>"
-                                    <?= $bisa ? (in_array($kode, $centang_jt, true) ? 'checked' : '') : 'disabled'; ?>>
-                                <label class="form-check-label" for="jtVia_<?= $kode; ?>"><?= $nama; ?><?= $bisa ? '' : ' <small class="redup">(belum diatur)</small>'; ?></label>
-                            </div>
-                        <?php endforeach; ?>
-                        <div class="form-text">Pesan dikirim ke semua penerima aktif pada saluran yang dicentang. Setelah terkirim, pengingat otomatis hari ini tidak mengirim ulang unit yang dicentang.</div>
+                        <?= blokKirimLewat('jt', $centang_jt, $saluran_siap, $penerima_pilihan); ?>
+                        <div class="form-text">Pesan dikirim ke penerima yang dicentang pada setiap saluran. Pengiriman ini tidak mengubah jadwal pengingat otomatis.</div>
                     </div>
                     <div class="modal-footer">
                         <button type="button" class="btn btn-link" data-bs-dismiss="modal">Batal</button>
@@ -2126,15 +2209,16 @@ $judul_menu = ['beranda' => 'Beranda', 'unit' => 'Daftar Unit', 'penerima' => 'P
         const semua = modal.querySelector('[data-jt-semua]');
         const unit = [...modal.querySelectorAll('[data-jt-unit]')];
         const kirim = modal.querySelector('[data-jt-kirim]');
+        const form = modal.querySelector('form');
         const segarkan = () => {
             const n = unit.filter((c) => c.checked).length;
             semua.checked = n === unit.length;
             semua.indeterminate = n > 0 && n < unit.length;
             kirim.textContent = n ? 'Kirim ' + n + ' unit' : 'Pilih unit';
-            kirim.disabled = n === 0;
+            kirim.disabled = n === 0 || !window.saluranValid(form);
         };
         semua.addEventListener('change', () => { unit.forEach((c) => { c.checked = semua.checked; }); segarkan(); });
-        unit.forEach((c) => c.addEventListener('change', segarkan));
+        form.addEventListener('change', segarkan);
         segarkan();
     })();
     </script>
@@ -2162,14 +2246,8 @@ $judul_menu = ['beranda' => 'Beranda', 'unit' => 'Daftar Unit', 'penerima' => 'P
                         <input type="hidden" name="id" value="">
                         <div class="nama mb-3" data-unit></div>
                         <div class="label-kecil mb-2">Kirim lewat</div>
-                        <?php foreach (['wa' => 'WhatsApp', 'telegram' => 'Telegram', 'email' => 'Email'] as $kode => $nama): $bisa = in_array($kode, $saluran_siap, true); ?>
-                            <div class="form-check mb-2">
-                                <input class="form-check-input" type="checkbox" name="via[]" value="<?= $kode; ?>" id="kirimVia_<?= $kode; ?>"
-                                    <?= $bisa ? (in_array($kode, $centang_awal, true) ? 'checked' : '') : 'disabled'; ?>>
-                                <label class="form-check-label" for="kirimVia_<?= $kode; ?>"><?= $nama; ?><?= $bisa ? '' : ' <small class="redup">(belum diatur)</small>'; ?></label>
-                            </div>
-                        <?php endforeach; ?>
-                        <div class="form-text">Pesan dikirim ke semua penerima aktif pada saluran yang dicentang (lihat menu Penerima).</div>
+                        <?= blokKirimLewat('kirim', $centang_awal, $saluran_siap, $penerima_pilihan); ?>
+                        <div class="form-text">Pesan dikirim ke penerima yang dicentang pada setiap saluran (daftar dari menu Penerima).</div>
                     </div>
                     <div class="modal-footer">
                         <button type="button" class="btn btn-link" data-bs-dismiss="modal">Batal</button>
@@ -2420,7 +2498,7 @@ $judul_menu = ['beranda' => 'Beranda', 'unit' => 'Daftar Unit', 'penerima' => 'P
         if (modalKirim) {
             const formKirim = modalKirim.querySelector('form');
             const tombolKirim = formKirim.querySelector('[data-tombol-kirim]');
-            const aturTombolKirim = () => { tombolKirim.disabled = !formKirim.querySelector('input[name="via[]"]:checked'); };
+            const aturTombolKirim = () => { tombolKirim.disabled = !window.saluranValid(formKirim); };
             formKirim.addEventListener('change', aturTombolKirim);
             modalKirim.addEventListener('show.bs.modal', (ev) => {
                 const tombol = ev.relatedTarget;
