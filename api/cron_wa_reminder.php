@@ -5,7 +5,8 @@
  *   https://<domain-vercel>/cron_wa_reminder.php?key=<CRON_SECRET>
  *
  * Alur:
- *  1. Cek key == CRON_SECRET (agar orang lain tidak bisa memicu kirim WA)
+ *  1. Cek key == CRON_SECRET (menu Pengaturan, selain itu .env / Vercel; kunci lama masih diterima
+ *     48 jam setelah diganti) agar orang lain tidak bisa memicu kirim WA
  *  2. Ambil unit yang tanggal_akhir-nya HARI INI atau BESOK, belum dikirim hari ini,
  *     dan belum ditandai selesai
  *  3. Gabungkan semuanya menjadi 1 pesan WA -> kirim ke semua nomor penerima aktif
@@ -20,10 +21,9 @@ require_once __DIR__ . '/lib/onedrive.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
-// Proteksi endpoint: wajib menyertakan key yang sama dengan CRON_SECRET
-$cronSecret = env('CRON_SECRET');
+// Proteksi endpoint: wajib menyertakan key yang sama dengan CRON_SECRET (lib/setelan.php)
 $keyDikirim = $_GET['key'] ?? ($_SERVER['HTTP_X_CRON_KEY'] ?? '');
-if (!$cronSecret || !is_string($keyDikirim) || !hash_equals($cronSecret, $keyDikirim)) {
+if (!kunciCronValid($keyDikirim)) {
     http_response_code(401);
     echo json_encode(['status' => false, 'pesan' => 'Unauthorized']);
     exit;

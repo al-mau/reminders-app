@@ -2,10 +2,11 @@
 /**
  * PENGATURAN ENVIRONMENT VARIABLE (menu "Pengaturan", hanya Akses Penuh)
  *
- * Token Fonnte/Telegram, SMTP, dan saluran pengingat (NOTIF_VIA) diisi langsung dari aplikasi.
+ * Token Fonnte/Telegram, SMTP, saluran pengingat (NOTIF_VIA), dan CRON_SECRET diisi langsung dari aplikasi.
  * Nilai di sini langsung berlaku dan mengalahkan .env / Vercel; tombol "Pakai .env" mengembalikan
  * ke nilai .env. Token & password disimpan terenkripsi. Logika penyimpanan: lib/setelan.php.
- * DB_*, CRON_SECRET, dan APP_KEY tetap di .env / Vercel.
+ * DB_* dan APP_KEY tetap di .env / Vercel. Setelah CRON_SECRET diganti, URL cron baru ditampilkan
+ * sekali; kunci lama masih diterima 48 jam (CRON_MASA_PERALIHAN).
  */
 require_once __DIR__ . '/lib/koneksi.php';
 require_once __DIR__ . '/lib/session_handler.php';
@@ -27,6 +28,21 @@ if (!boleh('atur_setelan')) {
 }
 
 $saya = (string) ($_SESSION['username'] ?? '');
+
+/** URL pengingat otomatis untuk cron-job.org dengan kunci tertentu (folder aplikasi diambil dari alamat halaman ini) */
+function urlCron(string $kunci): string
+{
+    $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https';
+    $folder = rtrim(str_replace('\\', '/', dirname((string) parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH))), '/');
+    return ($https ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost') . $folder . '/cron_wa_reminder.php?key=' . rawurlencode($kunci);
+}
+
+/** Tanggal & jam akhir masa peralihan kunci cron lama, contoh "02.12.2026 14:05" */
+function akhirPeralihan(): string
+{
+    $lama = cronPeralihan();
+    return $lama ? date('d.m.Y H:i', (int) $lama['sampai']) : '';
+}
 
 /** Simpan pesan notifikasi untuk ditampilkan setelah halaman dimuat ulang */
 function flashSetelan(string $tipe, string $pesan): void
@@ -50,7 +66,13 @@ if ($aksi === 'simpan_setelan' || $aksi === 'hapus_setelan') {
         flashSetelan('danger', 'Pengaturan tidak dikenal.');
     } elseif ($aksi === 'hapus_setelan') {
         simpanSetelan($pdo, $nama, null, $saya);
-        flashSetelan('warning', "$nama kembali memakai nilai dari .env / Vercel" . (env($nama) ? '.' : ' (di sana belum diisi).'));
+        if ($nama === 'CRON_SECRET') {
+            flashSetelan('warning', env('CRON_SECRET')
+                ? 'CRON_SECRET kembali memakai nilai dari .env / Vercel. Pastikan URL di cron-job.org memakai kunci itu; kunci dari menu ini masih diterima sampai ' . akhirPeralihan() . '.'
+                : 'CRON_SECRET di .env / Vercel belum diisi: setelah ' . akhirPeralihan() . ' pengingat otomatis akan ditolak. Isi lagi CRON_SECRET di menu ini atau di .env / Vercel.');
+        } else {
+            flashSetelan('warning', "$nama kembali memakai nilai dari .env / Vercel" . (env($nama) ? '.' : ' (di sana belum diisi).'));
+        }
     } else {
         [$nilai, $error] = periksaSetelan($nama, $_POST['nilai'] ?? '');
         if ($error) {
@@ -58,8 +80,15 @@ if ($aksi === 'simpan_setelan' || $aksi === 'hapus_setelan') {
         } else {
             try {
                 simpanSetelan($pdo, $nama, $nilai, $saya);
-                flashSetelan('success', "$nama disimpan dan langsung berlaku" . (SETELAN_APP[$nama]['rahasia'] ? ' (tersimpan terenkripsi).' : '.')
-                    . ' Coba dengan tombol Kirim percobaan di menu Penerima.');
+                if ($nama === 'CRON_SECRET') {
+                    // URL baru ditampilkan sekali saja (kunci tidak ditampilkan lagi setelah halaman ini)
+                    $_SESSION['cron_url_baru'] = urlCron($nilai);
+                    flashSetelan('success', 'CRON_SECRET disimpan dan langsung berlaku (tersimpan terenkripsi).'
+                        . (akhirPeralihan() !== '' ? ' Kunci lama masih diterima sampai ' . akhirPeralihan() . '.' : ''));
+                } else {
+                    flashSetelan('success', "$nama disimpan dan langsung berlaku" . (SETELAN_APP[$nama]['rahasia'] ? ' (tersimpan terenkripsi).' : '.')
+                        . ' Coba dengan tombol Kirim percobaan di menu Penerima.');
+                }
             } catch (RuntimeException $e) {
                 flashSetelan('danger', $e->getMessage());
             }
@@ -78,7 +107,9 @@ if ($aksi === 'simpan_setelan' || $aksi === 'hapus_setelan') {
 // ===================================================================
 $setelanApp = setelanTersimpan();
 $flash = $_SESSION['flash_setelan'] ?? [];
-unset($_SESSION['flash_setelan']);
+$cronUrlBaru = $_SESSION['cron_url_baru'] ?? '';
+unset($_SESSION['flash_setelan'], $_SESSION['cron_url_baru']);
+$cronAkhirPeralihan = akhirPeralihan();
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -93,7 +124,7 @@ unset($_SESSION['flash_setelan']);
     <div class="kepala d-flex align-items-end justify-content-between gap-3 flex-wrap">
         <div>
             <h1>Pengaturan</h1>
-            <div class="kepala-sub">Token WhatsApp &amp; Telegram, pengaturan email (SMTP), dan saluran pengingat · hanya untuk Akses Penuh</div>
+            <div class="kepala-sub">Token WhatsApp &amp; Telegram, pengaturan email (SMTP), saluran pengingat, dan kunci pengingat otomatis · hanya untuk Akses Penuh</div>
         </div>
     </div>
     <?php foreach ($flash as [$tipe, $pesan]): ?>
@@ -102,6 +133,18 @@ unset($_SESSION['flash_setelan']);
             <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
         </div>
     <?php endforeach; ?>
+    <?php if ($cronUrlBaru !== ''): ?>
+        <div class="alert alert-warning" role="alert">
+            <div class="fw-semibold mb-1">Perbarui URL di cron-job.org</div>
+            <div class="mb-2">Salin URL ini ke job pengingat di cron-job.org (Edit → URL). URL ini hanya ditampilkan sekali.
+                <?php if ($cronAkhirPeralihan !== ''): ?>Sampai <b><?= e($cronAkhirPeralihan); ?></b> URL lama masih diterima, jadi pengingat otomatis tetap jalan.<?php endif; ?></div>
+            <div class="input-group">
+                <input type="text" class="form-control mono" id="cronUrlBaru" value="<?= e($cronUrlBaru); ?>" readonly onfocus="this.select()">
+                <button type="button" class="btn btn-outline-secondary" onclick="navigator.clipboard.writeText(document.getElementById('cronUrlBaru').value).then(() => { this.textContent = 'Tersalin'; })">Salin</button>
+            </div>
+            <div class="form-text">Versi XAMPP tidak perlu diubah: <span class="mono">kirim_pengingat.bat</span> otomatis memakai kunci baru.</div>
+        </div>
+    <?php endif; ?>
 
     <!-- Pengaturan Environment Variable: diisi dari aplikasi, mengalahkan .env / Vercel (lib/setelan.php) -->
     <section class="card" id="setelan">
@@ -136,6 +179,9 @@ unset($_SESSION['flash_setelan']);
                             <?php else: ?>
                                 <span class="teks-merah">Belum diisi</span>
                             <?php endif; ?>
+                            <?php if ($nama === 'CRON_SECRET' && $cronAkhirPeralihan !== ''): ?>
+                                <div class="form-text mt-0">Kunci lama masih diterima sampai <?= e($cronAkhirPeralihan); ?></div>
+                            <?php endif; ?>
                         </td>
                         <td>
                             <div class="aksi">
@@ -158,7 +204,8 @@ unset($_SESSION['flash_setelan']);
         </div>
         <p class="catatan mb-2">
             Nilai di sini langsung berlaku tanpa mengubah file <code>.env</code> atau Redeploy, dan mengalahkan nilai di <code>.env</code> / Vercel.
-            Token dan password disimpan terenkripsi dan tidak ditampilkan lagi. <code>DB_*</code>, <code>CRON_SECRET</code>, dan <code>APP_KEY</code> tetap diatur di <code>.env</code> / Vercel.
+            Token dan password disimpan terenkripsi dan tidak ditampilkan lagi. <code>DB_*</code> dan <code>APP_KEY</code> tetap diatur di <code>.env</code> / Vercel.
+            Mengganti <code>CRON_SECRET</code> di sini tidak mengubah kunci enkripsi; kunci lama masih diterima 48 jam agar ada waktu memperbarui URL di cron-job.org.
         </p>
     </section>
 
@@ -219,6 +266,14 @@ unset($_SESSION['flash_setelan']);
                             <label class="form-check-label" for="via<?= $kode; ?>"><?= $label; ?></label>
                         </div>
                         <?php endforeach; ?>
+                    <?php elseif ($nama === 'CRON_SECRET'): ?>
+                        <label class="form-label" for="nilaiCRON_SECRET">Kunci baru</label>
+                        <div class="input-group">
+                            <input type="text" id="nilaiCRON_SECRET" name="nilai" class="form-control mono" maxlength="128" minlength="24" pattern="[A-Za-z0-9_\-]{24,128}"
+                                   autocomplete="off" spellcheck="false" required placeholder="Klik Buat acak">
+                            <button type="button" class="btn btn-outline-secondary" data-cron-acak>Buat acak</button>
+                        </div>
+                        <div class="form-text">24–128 huruf/angka. Berlaku langsung setelah disimpan; URL cron baru lalu ditampilkan untuk disalin ke cron-job.org. Kunci lama masih diterima 48 jam.</div>
                     <?php elseif ($info['rahasia']): ?>
                         <label class="form-label" for="nilai<?= e($nama); ?>">Nilai baru</label>
                         <div class="input-group">
@@ -231,7 +286,7 @@ unset($_SESSION['flash_setelan']);
                         <input type="<?= $nama === 'SMTP_PORT' ? 'number' : 'text'; ?>" id="nilai<?= e($nama); ?>" name="nilai" class="form-control mono" maxlength="255" required
                                value="<?= e((string) setelan($nama, '')); ?>">
                     <?php endif; ?>
-                    <div class="form-text"><?= e($info['ket']); ?>. Berlaku langsung setelah disimpan.</div>
+                    <?php if ($nama !== 'CRON_SECRET'): ?><div class="form-text"><?= e($info['ket']); ?>. Berlaku langsung setelah disimpan.</div><?php endif; ?>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-link" data-bs-dismiss="modal">Batal</button>
@@ -245,5 +300,13 @@ unset($_SESSION['flash_setelan']);
 
 <?= skripBootstrap(); ?>
 <?= skrip_mata(); ?>
+<script>
+// Tombol "Buat acak" CRON_SECRET: 40 karakter huruf & angka dari generator acak browser
+document.querySelectorAll('[data-cron-acak]').forEach((tombol) => tombol.addEventListener('click', () => {
+    const huruf = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+    const acak = crypto.getRandomValues(new Uint32Array(40));
+    tombol.previousElementSibling.value = Array.from(acak, (n) => huruf[n % huruf.length]).join('');
+}));
+</script>
 </body>
 </html>

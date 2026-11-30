@@ -58,7 +58,7 @@ File JSON tidak bisa diberi komentar, jadi penjelasannya ditulis di sini:
 ## Pengaturan Environment Variable (dari aplikasi)
 
 Akun **Akses Penuh** bisa mengisi `FONNTE_TOKEN`, `TELEGRAM_BOT_TOKEN`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`,
-`EMAIL_PENGIRIM`, `EMAIL_NAMA_PENGIRIM`, dan `NOTIF_VIA` di menu **Pengaturan** (`pengaturan.php`, menu terpisah yang hanya
+`EMAIL_PENGIRIM`, `EMAIL_NAMA_PENGIRIM`, `NOTIF_VIA`, dan `CRON_SECRET` di menu **Pengaturan** (`pengaturan.php`, menu terpisah yang hanya
 tampil dan bisa dibuka oleh Akses Penuh; tombol **?** di judul tabel menampilkan ringkasan tiap variabel).
 
 - Nilai dari menu ini **langsung berlaku** (tanpa ubah `.env` / Redeploy) dan **mengalahkan** nilai di `.env` / Vercel.
@@ -66,7 +66,12 @@ tampil dan bisa dibuka oleh Akses Penuh; tombol **?** di judul tabel menampilkan
 - Token dan password disimpan **terenkripsi** (AES-256-GCM) di tabel `pengaturan`, tidak pernah ditampilkan lagi
   (hanya 4 karakter terakhir), dan dicatat siapa yang terakhir mengubah. Kunci enkripsi diambil dari `APP_KEY` / `CRON_SECRET`;
   bila kunci itu diganti, nilai rahasia harus disimpan ulang.
-- `DB_*`, `CRON_SECRET`, dan `APP_KEY` **tetap** di `.env` / Vercel (dibutuhkan sebelum database bisa dibaca).
+- `DB_*` dan `APP_KEY` **tetap** di `.env` / Vercel (dibutuhkan sebelum database bisa dibaca).
+- **Mengganti `CRON_SECRET` dari menu Pengaturan** hanya mengganti kunci URL pengingat otomatis; kunci enkripsi tetap dari
+  `APP_KEY` / `CRON_SECRET` di `.env` / Vercel, jadi token yang tersimpan tidak rusak. Setelah disimpan, URL cron baru
+  ditampilkan **sekali** untuk disalin ke cron-job.org, dan kunci lama **masih diterima 48 jam** (yang disimpan hanya hash-nya)
+  agar pengingat otomatis tetap jalan selama URL diperbarui. Versi XAMPP (`kirim_pengingat.bat`) otomatis memakai kunci baru.
+  `CRON_SECRET` di Vercel jangan dihapus kecuali `APP_KEY` sudah diisi, karena masih dipakai sebagai kunci enkripsi.
 - Kode: `api/pengaturan.php` (halaman) dan `api/lib/setelan.php` (`setelan('FONNTE_TOKEN')` = nilai dari aplikasi, selain itu `env()`).
 
 ## Hak akses user
