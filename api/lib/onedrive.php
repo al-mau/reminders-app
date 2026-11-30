@@ -24,17 +24,10 @@
  *   ONEDRIVE_IZIN       "semua" bila akun yang login BUKAN pemilik folder dari link (folder dibagikan
  *                       orang lain) → meminta izin Files.ReadWrite.All. Bawaan: Files.ReadWrite.
  *
- * CARA 1 — TANPA PENDAFTARAN APLIKASI (lewat email + Power Automate):
- *   Setiap lampiran dikirim sebagai attachment email ke alamat arsip (mis. corsec@brksyariah.co.id)
- *   dengan subjek "[ARSIP-LAMPIRAN] <kode> - <nama unit>". Alur Power Automate milik akun tersebut
- *   menyimpan attachment-nya ke folder OneDrive tujuan. Alamat arsip diatur di kartu OneDrive
- *   (atau Environment Variable ARSIP_EMAIL); butuh pengaturan SMTP yang sama dengan pengingat email.
- *   Bila akun Microsoft terhubung langsung (ONEDRIVE_CLIENT_ID), cara langsung itu yang dipakai.
- *
- * CARA 3 — ARSIP KE GRUP TELEGRAM (untuk demo / data contoh):
+ * CARA LAIN — ARSIP KE GRUP TELEGRAM (untuk demo / data contoh):
  *   Bot pengingat (TELEGRAM_BOT_TOKEN) mengirim setiap lampiran sebagai file ke grup arsip.
- *   Chat id grup diatur di kartu (atau TELEGRAM_ARSIP_CHAT_ID). Urutan prioritas bila beberapa
- *   cara diatur sekaligus: OneDrive langsung → email (Power Automate) → Telegram.
+ *   Chat id grup diatur di kartu (atau TELEGRAM_ARSIP_CHAT_ID). Bila keduanya diatur,
+ *   OneDrive langsung yang dipakai.
  *
  * Bila upload gagal (jaringan, token kedaluwarsa), lampiran ditandai "gagal" dan dicoba lagi
  * otomatis oleh cron pengingat setiap pagi (maks. ONEDRIVE_MAKS_COBA kali).
@@ -45,8 +38,6 @@ require_once __DIR__ . '/skema.php';
 require_once __DIR__ . '/setelan.php';   // ambilPengaturan(), simpanPengaturan(), setelan()
 require_once __DIR__ . '/email.php';
 require_once __DIR__ . '/fonnte.php';
-
-const ARSIP_TAG = '[ARSIP-LAMPIRAN]';
 
 const ONEDRIVE_MAKS_COBA  = 5;
 const ONEDRIVE_BATAS_SATU = 4 * 1024 * 1024;   // di atas ini pakai upload session (aturan Microsoft Graph)
@@ -71,20 +62,11 @@ function onedriveSiap(PDO $pdo): bool
     return onedriveDiatur() && ambilPengaturan($pdo, 'onedrive_refresh') !== null;
 }
 
-/** Alamat email arsip (Power Automate): pengaturan dashboard, cadangan ARSIP_EMAIL */
-function arsipEmail(PDO $pdo): string
-{
-    return trim((string) (ambilPengaturan($pdo, 'arsip_email') ?? env('ARSIP_EMAIL', '')));
-}
-
-/** Cara penyalinan yang aktif: 'graph' (akun terhubung), 'email' (Power Automate), atau null */
+/** Cara penyalinan yang aktif: 'graph' (akun terhubung), 'telegram' (grup arsip), atau null */
 function onedriveMode(PDO $pdo): ?string
 {
     if (onedriveSiap($pdo)) {
         return 'graph';
-    }
-    if (arsipEmail($pdo) !== '' && emailSiap()) {
-        return 'email';
     }
     return arsipTelegram($pdo) !== '' && setelan('TELEGRAM_BOT_TOKEN') ? 'telegram' : null;
 }
@@ -98,7 +80,7 @@ function arsipTelegram(PDO $pdo): string
 /** Kata kerja hasil penyalinan per cara, untuk pesan di dashboard */
 function labelArsip(?string $mode): string
 {
-    return ['graph' => 'disalin ke OneDrive', 'email' => 'dikirim ke arsip OneDrive', 'telegram' => 'diarsipkan ke grup Telegram'][$mode] ?? 'diarsipkan';
+    return ['graph' => 'disalin ke OneDrive', 'telegram' => 'diarsipkan ke grup Telegram'][$mode] ?? 'diarsipkan';
 }
 
 /** Tautan pesan Telegram (hanya untuk supergroup/channel: chat id -100...; dibuka oleh anggota grup) */
@@ -119,12 +101,6 @@ function kirimFileArsipTelegram(PDO $pdo, string $namaFile, string $isi, string 
     }
     $hasil['chat'] = $chat;
     return $hasil;
-}
-
-/** Subjek email arsip; Power Automate memakai teks setelah tag sebagai nama subfolder unit */
-function subjekArsip(string $kodeUnit, string $namaUnit): string
-{
-    return ARSIP_TAG . ' ' . namaAmanOneDrive($kodeUnit . ' - ' . $namaUnit);
 }
 
 function onedriveFolder(): string
@@ -444,9 +420,6 @@ function onedriveUnggah(PDO $pdo, int $lampiranId): array
 
     try {
         $mode = onedriveMode($pdo);
-        if ($mode === 'email') {
-            return arsipKirimEmail($pdo, $lamp);
-        }
         if ($mode === 'telegram') {
             return arsipKirimTelegram($pdo, $lamp);
         }
@@ -491,26 +464,6 @@ function onedriveUnggah(PDO $pdo, int $lampiranId): array
             ->execute([$pesan, $lampiranId]);
         return ['ok' => false, 'pesan' => $pesan];
     }
-}
-
-/** Cara 1: kirim lampiran ke alamat arsip; Power Automate yang menyimpannya ke OneDrive */
-function arsipKirimEmail(PDO $pdo, array $lamp): array
-{
-    $ke = arsipEmail($pdo);
-    $pesan = "*Arsip lampiran Aplikasi Pengingat Deadline*\n\n"
-        . "Unit: {$lamp['kode_unit']} - {$lamp['nama_unit']}\n"
-        . 'No. surat: ' . ($lamp['no_surat'] ?: '-') . "\n"
-        . "File: {$lamp['nama_file']}\n"
-        . 'Diunggah: ' . date('d-m-Y H.i', strtotime((string) $lamp['dibuat_tanggal'])) . ($lamp['diunggah_oleh'] ? " oleh {$lamp['diunggah_oleh']}" : '') . "\n\n"
-        . "Email ini dikirim otomatis agar lampiran tersimpan ke OneDrive oleh Power Automate. Jangan ubah subjeknya.";
-    $hasil = kirimEmailLampiran($ke, subjekArsip($lamp['kode_unit'], $lamp['nama_unit']), $pesan,
-        namaAmanOneDrive($lamp['nama_file']), isiLampiran($pdo, $lamp));
-    if (!$hasil['ok']) {
-        throw new RuntimeException('Email arsip gagal: ' . $hasil['pesan']);
-    }
-    $pdo->prepare("UPDATE lampiran SET onedrive_status = 'email', onedrive_url = NULL, onedrive_pesan = ?, onedrive_coba = onedrive_coba + 1 WHERE id = ?")
-        ->execute([potong('Dikirim ke ' . $ke . ' pada ' . date('d-m-Y H.i'), 250), (int) $lamp['id']]);
-    return ['ok' => true, 'pesan' => 'Dikirim ke arsip OneDrive'];
 }
 
 /** Cara 3: kirim lampiran sebagai file ke grup arsip Telegram */
@@ -575,7 +528,7 @@ function onedriveSinkronTertunda(PDO $pdo, int $batas = 10, bool $termasukLama =
     return $hasil;
 }
 
-/** Jumlah lampiran per status OneDrive untuk kartu di menu Penerima */
+/** Jumlah lampiran per status OneDrive untuk kartu di menu Penerima ('email' = riwayat arsip lewat email yang sudah dihapus) */
 function onedriveRingkasan(PDO $pdo): array
 {
     $r = $pdo->query(

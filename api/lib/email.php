@@ -182,23 +182,3 @@ function kirimKeSemua(PHPMailer $mail, array $alamat): array
     return ['ok' => true, 'pesan' => $pesanHasil];
 }
 
-/**
- * Kirim satu file lampiran sebagai attachment (arsip OneDrive lewat Power Automate).
- * @return array{ok: bool, pesan: string}
- */
-function kirimEmailLampiran(string $ke, string $subjek, string $pesan, string $namaFile, string $isi): array
-{
-    if (!emailSiap()) {
-        return ['ok' => false, 'pesan' => 'SMTP_HOST, SMTP_USER, atau SMTP_PASS belum diatur (isi di menu Pengaturan).'];
-    }
-    try {
-        $mail = siapkanMailer();
-        $mail->Subject = $subjek;
-        $mail->Body    = pesanKeHtmlEmail($pesan, $subjek);
-        $mail->AltBody = str_replace('*', '', $pesan);
-        $mail->addStringAttachment($isi, $namaFile);
-    } catch (PHPMailerException $e) {
-        return ['ok' => false, 'pesan' => 'Pengaturan email tidak valid: ' . $e->getMessage()];
-    }
-    return kirimKeSemua($mail, [$ke]);
-}
