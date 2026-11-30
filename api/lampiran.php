@@ -14,6 +14,7 @@
 require_once __DIR__ . '/lib/koneksi.php';
 require_once __DIR__ . '/lib/session_handler.php';
 require_once __DIR__ . '/lib/skema.php';
+require_once __DIR__ . '/lib/peran.php';
 
 if (empty($_SESSION['login'])) {
     header("Location: login.php");
@@ -21,6 +22,7 @@ if (empty($_SESSION['login'])) {
 }
 
 pastikanTabelTambahan($pdo);
+wajibAkunAktif(); // akun dihapus / dinonaktifkan -> keluar
 session_write_close(); // tidak mengubah sesi; lepaskan agar unduhan paralel tidak saling menunggu
 
 $id = (int) ($_GET['id'] ?? 0);

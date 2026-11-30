@@ -23,6 +23,7 @@ $registerAktif = pendaftaranDibuka();
 $error        = false;
 $errorMessage = "";
 $success      = false;
+$menunggu     = false; // akun dibuat nonaktif, menunggu diaktifkan Akses Penuh
 $old          = ['nama_lengkap' => '', 'username' => ''];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -55,16 +56,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($cek->fetchColumn()) {
                 $errorMessage = "Username sudah terdaftar! Gunakan username lain.";
             } else {
-                // Akun pertama (tabel users masih kosong) menjadi Admin; pendaftaran publik berikutnya
-                // hanya Pemantau, Admin bisa menaikkan perannya dari halaman Pengguna (lihat lib/peran.php)
+                // Akun pertama (tabel users masih kosong) menjadi Akses Penuh; pendaftaran publik berikutnya
+                // nonaktif (tidak bisa login) sampai Akses Penuh memberinya hak akses di menu User (lihat lib/peran.php)
                 pastikanTabelTambahan($pdo);
-                $peran = (int) $pdo->query("SELECT COUNT(*) FROM users")->fetchColumn() === 0 ? 'admin' : 'pemantau';
+                $peran = (int) $pdo->query("SELECT COUNT(*) FROM users")->fetchColumn() === 0 ? 'admin' : 'nonaktif';
                 // Password disimpan dalam bentuk hash (tidak bisa dibaca), bukan teks asli
                 $stmt = $pdo->prepare("INSERT INTO users (username, password, nama_lengkap, peran, dibuat_tanggal) VALUES (?, ?, ?, ?, ?)");
                 $stmt->execute([$username, password_hash($password, PASSWORD_DEFAULT), $nama_lengkap, $peran, date('Y-m-d H:i:s')]);
 
                 $error   = false;
                 $success = true;
+                $menunggu = $peran !== 'admin';
             }
         } catch (PDOException $e) {
             error_log('Register error: ' . $e->getMessage());
@@ -100,7 +102,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <?php endif; ?>
 
         <?php if ($success): ?>
-            <div class="alert alert-success" role="alert">Pendaftaran berhasil. Silakan <a href="login.php" class="alert-link">masuk di sini</a>.</div>
+            <?php if ($menunggu): ?>
+                <div class="alert alert-success" role="alert">Pendaftaran berhasil. Akun belum aktif: minta pengelola aplikasi (Akses Penuh) memberi hak akses di menu User, lalu <a href="login.php" class="alert-link">masuk di sini</a>.</div>
+            <?php else: ?>
+                <div class="alert alert-success" role="alert">Pendaftaran berhasil. Silakan <a href="login.php" class="alert-link">masuk di sini</a>.</div>
+            <?php endif; ?>
         <?php else: ?>
         <form method="POST" action="register.php">
             <?= csrf_field(); ?>

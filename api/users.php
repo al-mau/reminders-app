@@ -1,8 +1,9 @@
 <?php
 /**
  * Kelola User: tambah akun, atur peran, ubah akun (username, nama, password), hapus akun.
- * Admin melihat & mengelola semua akun; Staf dan Pemantau hanya melihat & mengubah akunnya sendiri
- * (menu "Akun saya"). Peran dijelaskan di lib/peran.php.
+ * Akses Penuh melihat & mengelola semua akun; Akses Kerja hanya melihat & mengubah akunnya sendiri
+ * (menu "Akun saya"). Akun nonaktif (bekas Akses Lihat / pendaftaran publik) tampil di daftar dan
+ * diaktifkan dengan memilih hak akses di Ubah akun, atau dihapus. Peran dijelaskan di lib/peran.php.
  * Username dipakai sebagai kunci karena kolom ID tabel users bisa berbeda (id / id_user).
  */
 require_once __DIR__ . '/lib/koneksi.php';
@@ -252,7 +253,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $select = 'username, peran' . ($adaNama ? ', nama_lengkap' : '') . ($adaTanggal ? ', dibuat_tanggal' : '');
 $users  = $pdo->query("SELECT $select FROM users ORDER BY username")->fetchAll();
 if (!$admin) {
-    // Staf & Pemantau hanya melihat akunnya sendiri
+    // Akses Kerja hanya melihat akunnya sendiri
     $users = array_values(array_filter($users, static fn($u) => $u['username'] === $saya));
 }
 $judul = $admin ? 'User' : 'Akun saya';
@@ -286,7 +287,7 @@ unset($_SESSION['flash_user']);
     <?php endforeach; ?>
 
     <?php // Akses Penuh: Daftar user lalu Tambah user (bersusun ke bawah).
-          // Akses Kerja & Akses Lihat: hanya akun sendiri. Lihat README.md ?>
+          // Akses Kerja: hanya akun sendiri. Lihat README.md ?>
         <section class="card">
             <div class="card-header d-flex justify-content-between align-items-baseline"><h2><?= $admin ? 'Daftar user' : 'Akun Anda'; ?></h2><?php if ($admin): ?><span><?= count($users); ?> akun</span><?php endif; ?></div>
             <div class="table-responsive">
@@ -415,10 +416,16 @@ unset($_SESSION['flash_user']);
                     <div class="mb-3">
                         <label class="form-label" for="peran<?= $i; ?>">Hak akses</label>
                         <select id="peran<?= $i; ?>" name="peran" class="form-select">
+                            <?php if (!isset(PERAN[$u['peran']])): // akun nonaktif: tetap nonaktif sampai hak akses dipilih ?>
+                                <option value="<?= PERAN_NONAKTIF; ?>" selected>Nonaktif (tidak bisa login)</option>
+                            <?php endif; ?>
                             <?php foreach (PERAN as $kode => $label): ?>
                                 <option value="<?= $kode; ?>" <?= $kode === $u['peran'] ? 'selected' : ''; ?>><?= e($label); ?></option>
                             <?php endforeach; ?>
                         </select>
+                        <?php if (!isset(PERAN[$u['peran']])): ?>
+                            <div class="form-text">Akun ini belum punya hak akses. Pilih Akses Kerja atau Akses Penuh untuk mengaktifkannya, atau hapus akun.</div>
+                        <?php endif; ?>
                     </div>
                     <?php endif; ?>
                     <div class="label-kecil mt-4">Ganti password</div>

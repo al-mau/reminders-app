@@ -57,7 +57,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
 
-            if ($password_valid) {
+            if ($password_valid && !in_array((string) ($user['peran'] ?? 'admin'), ['admin', 'staf'], true)) {
+                // Password benar tetapi akun nonaktif (bekas Akses Lihat / pendaftaran belum diaktifkan)
+                hapusLoginGagal($pdo, $username, ipKlien());
+                $pesan_error = 'Akun ini belum aktif atau sudah dinonaktifkan. Hubungi pengelola aplikasi (Akses Penuh).';
+            } elseif ($password_valid) {
                 // Ganti ID sesi setelah login (mencegah session fixation)
                 session_regenerate_id(true);
                 $_SESSION['login']    = true;
@@ -68,14 +72,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 header("Location: dashboard.php?menu=beranda");
                 exit;
-            }
-
-            // Password salah: catat, lalu cek apakah sekarang harus dikunci 15 menit
-            catatLoginGagal($pdo, $username, ipKlien());
-            if (sisaKunciLogin($pdo, $username, ipKlien()) > 0) {
-                $pesan_error = 'Terlalu banyak percobaan login gagal. Coba lagi dalam ' . LOGIN_KUNCI_MENIT . ' menit.';
             } else {
-                $pesan_error = 'Username atau password salah!';
+                // Password salah: catat, lalu cek apakah sekarang harus dikunci 15 menit
+                catatLoginGagal($pdo, $username, ipKlien());
+                if (sisaKunciLogin($pdo, $username, ipKlien()) > 0) {
+                    $pesan_error = 'Terlalu banyak percobaan login gagal. Coba lagi dalam ' . LOGIN_KUNCI_MENIT . ' menit.';
+                } else {
+                    $pesan_error = 'Username atau password salah!';
+                }
             }
         } catch (Exception $e) {
             error_log('Login error: ' . $e->getMessage());
