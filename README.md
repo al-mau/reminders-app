@@ -46,6 +46,9 @@ File JSON tidak bisa diberi komentar, jadi penjelasannya ditulis di sini:
    Token Fonnte/Telegram, SMTP, dan `NOTIF_VIA` juga bisa diisi dari aplikasi (lihat *Pengaturan Environment Variable* di bawah).
 3. **Cron** — di cron-job.org set URL:
    `https://<domain-vercel>/cron_wa_reminder.php?key=<CRON_SECRET>` (misal setiap hari 07:00 WIB).
+   Tombol **Kirim jatuh tempo** (Daftar Unit / Beranda) mengirim ulang secara manual pesan yang sama untuk unit belum
+   selesai yang tenggatnya hari ini & besok. Seperti kirim manual per unit, tombol ini tidak mengubah jadwal cron.
+   Di kedua popup kirim manual, unit, saluran, dan penerima tiap saluran (dari menu Penerima) dipilih lewat centang.
 4. **Lokal (XAMPP)** — import database lewat `database/import_ke_xampp.bat` (atau phpMyAdmin → Import `database/reminders_db.sql`), salin `.env.xampp.example` menjadi `.env`, lalu buka `http://localhost/reminders-app/api/login.php`. Detail: `database/CARA_PAKAI.txt`.
 
 > Kredensial tidak boleh ditulis di kode. File `.env` sudah masuk `.gitignore`.
@@ -76,8 +79,9 @@ Setiap akun punya salah satu dari **dua** hak akses: **Akses Penuh** atau **Akse
 | Tambah & edit unit (termasuk perpanjang deadline) | ✓ | ✓ |
 | Tandai selesai / batalkan | ✓ | ✓ |
 | Kirim pengingat sekarang (WhatsApp / Telegram) | ✓ | ✓ |
+| Kirim jatuh tempo: semua unit tenggat hari ini & besok dalam 1 pesan | ✓ | ✓ |
 | Unggah lampiran | ✓ | ✓ |
-| Hapus unit & lampiran | ✓ | – |
+| Hapus unit & lampiran | ✓ | ✓ |
 | Kelola penerima WhatsApp & Telegram | ✓ | – |
 | Kelola user & atur hak akses | ✓ | – |
 | Menu Pengaturan (token Fonnte/Telegram, SMTP, saluran) | ✓ | – |
@@ -85,8 +89,8 @@ Setiap akun punya salah satu dari **dua** hak akses: **Akses Penuh** atau **Akse
 
 Kegunaan masing-masing:
 
-- **Akses Penuh** — untuk pengelola aplikasi. Memegang hak yang berisiko besar: menghapus data (tidak bisa dibatalkan), menentukan ke mana pengingat dikirim, dan mengatur siapa yang boleh masuk.
-- **Akses Kerja** — untuk pemantauan harian. Cukup untuk memantau dan menindaklanjuti unit, tetapi tidak bisa menghapus data, mengubah penerima, atau mengelola user.
+- **Akses Penuh** — untuk pengelola aplikasi. Memegang hak yang berisiko besar: menentukan ke mana pengingat dikirim, mengatur token/SMTP, dan mengatur siapa yang boleh masuk.
+- **Akses Kerja** — untuk pemantauan harian. Bisa mengelola unit sepenuhnya, termasuk menghapus unit dan lampiran (misalnya lampiran yang salah unggah; penghapusan tidak bisa dibatalkan dan selalu meminta konfirmasi), tetapi tidak bisa mengubah penerima, mengelola user, atau membuka menu Pengaturan.
 
 Catatan:
 - Hak dicek di server untuk setiap aksi (bukan hanya tombol yang disembunyikan); aksi yang belum terdaftar di `api/lib/peran.php` hanya untuk Akses Penuh.

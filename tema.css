@@ -159,7 +159,7 @@ body.app .kaki { margin-top: auto; text-align: right; }
 .tabel-a .kode, .baris-penerima .kode { font-size: 13px; color: var(--tinta3); margin-top: 2px; }
 .input-group-text { background: var(--kertas); border-color: var(--garis); color: var(--tinta2); font-size: 15px; }
 .input-email.lengkap .input-group-text { display: none; }
-.form-check-input:checked { background-color: var(--merek); border-color: var(--merek); }
+.form-check-input:checked, .form-check-input[type=checkbox]:indeterminate { background-color: var(--merek); border-color: var(--merek); }
 .form-check-input:focus { border-color: var(--aksen); box-shadow: none; outline: 2px solid #e9aeb1; outline-offset: 1px; }
 .input-email.lengkap .form-control { border-radius: 4px !important; }
 .tabel-a td.kontak { font-size: 13.5px; color: var(--tinta2); line-height: 1.5; overflow-wrap: break-word; }
@@ -395,3 +395,7 @@ body.auth .kaki { padding: 16px 0 0; color: var(--side-redup); }
 
 /* Popup ringkasan Environment Variable (users.php): di HP nama variabel dan keterangannya bersusun */
 @media (max-width: 575.98px) { .tabel-ringkas td:first-child { border-bottom: 0; padding-bottom: 0; } }
+
+/* Pilihan penerima di popup kirim manual (di bawah saluran yang dicentang) */
+.pilih-penerima { margin: 4px 0 10px 1.6rem; padding-left: 12px; border-left: 2px solid var(--garis); }
+.pilih-penerima .form-check { margin-bottom: 2px; font-size: 14.5px; }

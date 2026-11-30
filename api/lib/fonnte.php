@@ -185,9 +185,12 @@ function cariChatTelegram(): array
  * @param string $ringkasan Daftar unit yang diingatkan, untuk riwayat
  * @param array|null $saluran daftar saluran ('wa', 'telegram', 'email'); null = ikut NOTIF_VIA
  *                            (dipakai tombol kirim manual yang memilih saluran sendiri)
+ * @param array|null $pilihan penerima terpilih per saluran, contoh ['wa' => ['6281..'], 'email' => ['a@b.c']];
+ *                            saluran yang tidak ada di sini dikirim ke semua penerima aktif. Nilai yang bukan
+ *                            penerima aktif diabaikan (dicocokkan lagi dengan daftar penerima).
  * @return array{ok: bool, pesan: string}  ok = minimal satu saluran berhasil
  */
-function kirimWhatsApp(string $pesan, string $jenis = 'manual', string $ringkasan = '', ?array $saluran = null): array
+function kirimWhatsApp(string $pesan, string $jenis = 'manual', string $ringkasan = '', ?array $saluran = null, ?array $pilihan = null): array
 {
     global $pdo;
 
@@ -198,14 +201,14 @@ function kirimWhatsApp(string $pesan, string $jenis = 'manual', string $ringkasa
     $catatan   = [];
 
     if (in_array('wa', $saluran, true)) {
-        $target = implode(',', daftarNomorPenerima());
+        $target = implode(',', saringPilihan(daftarNomorPenerima(), $pilihan['wa'] ?? null));
         $hasil  = kirimKeFonnte($pesan, $target);
         $catatan[] = ['saluran' => 'wa', 'penerima' => $target !== '' ? $target : '-'] + $hasil;
         $semua['WhatsApp'] = $hasil;
     }
 
     if (in_array('telegram', $saluran, true)) {
-        $chat  = daftarChatTelegram();
+        $chat  = saringPilihan(daftarChatTelegram(), $pilihan['telegram'] ?? null);
         $hasil = kirimKeTelegram($pesan, $chat);
         // Penerima Telegram dicatat dengan awalan "tg:" agar riwayat bisa membedakannya dari nomor WA
         $catatan[] = ['saluran' => 'telegram', 'penerima' => $chat ? 'tg:' . implode(',tg:', $chat) : '-'] + $hasil;
@@ -213,7 +216,7 @@ function kirimWhatsApp(string $pesan, string $jenis = 'manual', string $ringkasa
     }
 
     if (in_array('email', $saluran, true)) {
-        $alamat = daftarEmailPenerima();
+        $alamat = saringPilihan(daftarEmailPenerima(), $pilihan['email'] ?? null);
         $hasil  = kirimKeEmail($pesan, $alamat, subjekEmail($ringkasan));
         // Penerima Email dicatat dengan awalan "em:" agar riwayat bisa membedakannya dari nomor WA
         $catatan[] = ['saluran' => 'email', 'penerima' => $alamat ? 'em:' . implode(',em:', $alamat) : '-'] + $hasil;
@@ -507,4 +510,92 @@ function detailUnitPesan(array $unit): string
     $teks .= "*Tanggal Akhir:* " . date('d-m-Y', strtotime($unit['tanggal_akhir'])) . "\n";
     $teks .= "*Sisa Waktu:* " . keteranganSisaHari(hitungSisaHari($unit['tanggal_akhir'])) . "\n";
     return $teks;
+}
+
+
+/**
+ * Unit yang masuk jangka pengingat otomatis: tanggal akhir HARI INI atau BESOK dan belum ditandai selesai,
+ * diurutkan hari ini dulu lalu besok (lalu kode unit). Dipakai cron_wa_reminder.php dan tombol
+ * "Kirim pengingat jatuh tempo" di dashboard.
+ * @param bool $lewatiTerkirimHariIni true = lewati unit yang sudah dikirim hari ini (aturan pengingat otomatis)
+ */
+function unitJatuhTempo(PDO $pdo, bool $lewatiTerkirimHariIni = true): array
+{
+    $hari_ini = date('Y-m-d');
+    $besok    = date('Y-m-d', strtotime('+1 day'));
+    $sql = "SELECT * FROM deadline WHERE tanggal_akhir IN (?, ?) AND selesai_tanggal IS NULL";
+    $param = [$besok, $hari_ini];
+    if ($lewatiTerkirimHariIni) {
+        $sql .= " AND (terakhir_dikirim IS NULL OR terakhir_dikirim <> ?)";
+        $param[] = $hari_ini;
+    }
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($param);
+    $rows = $stmt->fetchAll();
+    usort($rows, static fn($a, $b) => [$a['tanggal_akhir'], $a['kode_unit']] <=> [$b['tanggal_akhir'], $b['kode_unit']]);
+    return $rows;
+}
+
+/** Isi pesan pengingat gabungan (semua unit dalam 1 pesan, sama untuk otomatis & tombol jatuh tempo) */
+function pesanPengingatGabungan(array $rows): string
+{
+    $hari_ini = date('Y-m-d');
+    $besok    = date('Y-m-d', strtotime('+1 day'));
+    $adaHariIni = $adaBesok = false;
+    foreach ($rows as $row) {
+        $row['tanggal_akhir'] === $hari_ini ? $adaHariIni = true : $adaBesok = true;
+    }
+
+    // Susun isi pesan WA (*teks* = huruf tebal di WhatsApp).
+    $pesan  = "*PENGINGAT DEADLINE UNIT*\n";
+    $pesan .= "Halo Admin, berikut " . count($rows) . " unit yang perlu segera di-update:\n";
+    foreach ($rows as $row) {
+        $pesan .= "\n" . detailUnitPesan($row);
+    }
+    // Kalimat penutup berisi tanggal akhir. Jika pesan berisi unit HARI INI dan BESOK
+    // sekaligus, kedua tanggal disebutkan agar tidak membingungkan.
+    $tglHariIni = date('d-m-Y', strtotime($hari_ini));
+    $tglBesok   = date('d-m-Y', strtotime($besok));
+    if ($adaHariIni && $adaBesok) {
+        $batas = "$tglHariIni (unit HARI INI) dan $tglBesok (unit BESOK)";
+    } else {
+        $batas = $adaHariIni ? $tglHariIni : $tglBesok;
+    }
+    return $pesan . "\nMohon segera update kembali usernya sebelum tanggal $batas";
+}
+
+/** Ringkasan unit untuk Riwayat Kirim: "(kode) nama", satu unit per baris */
+function ringkasanUnit(array $rows): string
+{
+    return implode("\n", array_map(static fn($r) => '(' . $r['kode_unit'] . ') ' . $r['nama_unit'], $rows));
+}
+
+/** Tandai unit sudah diingatkan hari ini, agar pengingat otomatis tidak mengirim ulang di hari yang sama */
+function tandaiTerkirimHariIni(PDO $pdo, array $rows): void
+{
+    $ids = array_map(static fn($r) => (int) $r['id'], $rows);
+    if ($ids) {
+        $pdo->prepare("UPDATE deadline SET pengingat = 'sent', terakhir_dikirim = ? WHERE id IN (" . implode(',', $ids) . ")")
+            ->execute([date('Y-m-d')]);
+    }
+}
+
+/** Penerima aktif yang dipilih: $dipilih null = semua penerima aktif; selain itu hanya yang ada di keduanya */
+function saringPilihan(array $aktif, ?array $dipilih): array
+{
+    return $dipilih === null ? $aktif : array_values(array_intersect($aktif, array_map('strval', $dipilih)));
+}
+
+/**
+ * Penerima aktif per saluran dari menu Penerima, untuk pilihan penerima di popup kirim manual.
+ * @return array{wa: list<array{id:int,nama:string,nilai:string}>, telegram: list<array>, email: list<array>}
+ */
+function penerimaAktifPerSaluran(PDO $pdo): array
+{
+    $sumber = ['wa' => ['wa_penerima', 'nomor'], 'telegram' => ['telegram_penerima', 'chat_id'], 'email' => ['email_penerima', 'email']];
+    $hasil  = [];
+    foreach ($sumber as $saluran => [$tabel, $kolom]) {
+        $hasil[$saluran] = $pdo->query("SELECT id, nama, $kolom AS nilai FROM $tabel WHERE aktif = 1 ORDER BY id")->fetchAll();
+    }
+    return $hasil;
 }
