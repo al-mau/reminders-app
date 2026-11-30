@@ -263,7 +263,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'onedrive_mulai' => 'kelola_penerima', 'onedrive_cek' => 'kelola_penerima', 'onedrive_putuskan' => 'kelola_penerima',
         'arsip_tg_simpan' => 'kelola_penerima', 'arsip_tg_hapus' => 'kelola_penerima', 'arsip_tg_uji' => 'kelola_penerima', 'arsip_tg_cari' => 'kelola_penerima',
         'folder_manual_simpan' => 'kelola_penerima', 'folder_manual_hapus' => 'kelola_penerima',
-        'onedrive_sinkron' => 'kelola_penerima', 'arsip_email_simpan' => 'kelola_penerima', 'arsip_email_hapus' => 'kelola_penerima', 'arsip_email_uji' => 'kelola_penerima', 'onedrive_folder' => 'kelola_penerima', 'onedrive_folder_hapus' => 'kelola_penerima',
+        'onedrive_sinkron' => 'kelola_penerima', 'onedrive_folder' => 'kelola_penerima', 'onedrive_folder_hapus' => 'kelola_penerima',
     ];
     if (!boleh($hakAksi[$aksi] ?? 'kelola_pengguna')) {
         $pesanTolak = 'Akun Anda (' . labelPeran(peranSaya()) . ') tidak punya izin untuk melakukan aksi ini.';
@@ -791,42 +791,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         kembali('penerima', [], 'onedrive');
     }
 
-    // --- 10. ARSIP ONEDRIVE LEWAT EMAIL + POWER AUTOMATE (Akses Penuh) ---
-    if (str_starts_with($aksi, 'arsip_email_')) {
-        try {
-            if ($aksi === 'arsip_email_simpan') {
-                $alamat = strtolower(trim((string) ($_POST['arsip_email'] ?? '')));
-                if (!filter_var($alamat, FILTER_VALIDATE_EMAIL) || strlen($alamat) > 190) {
-                    throw new RuntimeException('Alamat email arsip tidak valid.');
-                }
-                simpanPengaturan($pdo, 'arsip_email', $alamat);
-                flash('success', "Alamat arsip disimpan: $alamat. Klik \"Kirim email uji\" untuk memastikan alur Power Automate menyimpan file ke OneDrive.");
-            } elseif ($aksi === 'arsip_email_hapus') {
-                simpanPengaturan($pdo, 'arsip_email', null);
-                flash('warning', arsipEmail($pdo) !== ''
-                    ? 'Alamat dari dashboard dihapus; kembali memakai ARSIP_EMAIL dari Environment Variables.'
-                    : 'Pengiriman arsip lewat email dihentikan. Lampiran baru tidak lagi dikirim ke arsip.');
-            } else {
-                $ke = arsipEmail($pdo);
-                if ($ke === '') {
-                    throw new RuntimeException('Isi alamat email arsip terlebih dahulu.');
-                }
-                $isi = "Email uji arsip lampiran.\nBila alur Power Automate sudah benar, file ini tersimpan di folder OneDrive tujuan,\n"
-                    . "di dalam subfolder \"UJI - Email Uji Arsip\". Folder uji tersebut boleh dihapus.\nDikirim: " . date('d-m-Y H.i');
-                $hasil = kirimEmailLampiran($ke, subjekArsip('UJI', 'Email Uji Arsip'),
-                    "*Email uji arsip lampiran*\n\nDikirim dari menu Penerima → Arsip Lampiran. Lampiran: uji-arsip.txt",
-                    'uji-arsip.txt', $isi);
-                $hasil['ok']
-                    ? flash('success', "Email uji terkirim ke $ke. Dalam 1–5 menit cek folder OneDrive: harus ada subfolder \"UJI - Email Uji Arsip\" berisi uji-arsip.txt.")
-                    : flash('danger', 'Email uji gagal: ' . $hasil['pesan']);
-            }
-        } catch (Throwable $e) {
-            flash('danger', 'Arsip OneDrive: ' . $e->getMessage());
-        }
-        kembali('penerima', [], 'onedrive');
-    }
-
-    // --- 11. PENYIMPANAN ONEDRIVE (Akses Penuh) ---
+    // --- 10. PENYIMPANAN ONEDRIVE (Akses Penuh) ---
     if (str_starts_with($aksi, 'onedrive_')) {
         try {
             if ($aksi !== 'onedrive_sinkron' && !onedriveDiatur()) {
@@ -1739,9 +1704,9 @@ $judul_menu = ['beranda' => 'Beranda', 'unit' => 'Daftar Unit', 'penerima' => 'P
     <section class="card" id="onedrive">
         <div class="card-header d-flex justify-content-between align-items-baseline">
             <h2><i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i> Arsip Lampiran</h2>
-            <span><?= ['graph' => 'otomatis · OneDrive', 'email' => 'otomatis · email', 'telegram' => 'otomatis · Telegram'][$od_mode] ?? ($od_manual !== '' ? 'manual' : 'belum aktif'); ?></span>
+            <span><?= ['graph' => 'otomatis · OneDrive', 'telegram' => 'otomatis · Telegram'][$od_mode] ?? ($od_manual !== '' ? 'manual' : 'belum aktif'); ?></span>
         </div>
-        <p class="arsip-intro">Folder manual hanya menampilkan tombol <b>Buka folder</b> di jendela Lampiran. Arsip otomatis menyalin setiap lampiran baru memakai satu cara yang aktif, dengan urutan prioritas OneDrive langsung → Email → Telegram.</p>
+        <p class="arsip-intro">Folder manual hanya menampilkan tombol <b>Buka folder</b> di jendela Lampiran. Arsip otomatis menyalin setiap lampiran baru lewat grup Telegram atau OneDrive langsung; bila keduanya aktif, OneDrive langsung yang dipakai.</p>
         <div class="row g-0">
 
             <!-- 1. Folder manual -->
@@ -1781,7 +1746,7 @@ $judul_menu = ['beranda' => 'Beranda', 'unit' => 'Daftar Unit', 'penerima' => 'P
                     <?php if ($tg_arsip !== ''): $tg_nama = ambilPengaturan($pdo, 'arsip_telegram_nama'); ?>
                     <div class="status-panel">
                         Grup: <b><?= e($tg_nama ?: 'Grup arsip'); ?></b> <span class="mono">(<?= e($tg_arsip); ?>)</span>
-                        <?php if ($od_mode !== 'telegram' && $od_mode !== null): ?><br><span class="teks-merah">Tidak dipakai karena <?= $od_mode === 'graph' ? 'OneDrive langsung' : 'arsip email'; ?> sedang aktif.</span><?php endif; ?>
+                        <?php if ($od_mode === 'graph'): ?><br><span class="teks-merah">Tidak dipakai karena OneDrive langsung sedang aktif.</span><?php endif; ?>
                         <?php if ($od_mode === 'telegram'): $od_r = onedriveRingkasan($pdo); ?>
                         <br>Terarsip <b><?= $od_r['ok']; ?></b> · gagal <b class="<?= $od_r['gagal'] ? 'teks-merah' : ''; ?>"><?= $od_r['gagal']; ?></b> · lampiran lama <b><?= $od_r['belum']; ?></b>
                         <?php endif; ?>
@@ -1817,7 +1782,7 @@ $judul_menu = ['beranda' => 'Beranda', 'unit' => 'Daftar Unit', 'penerima' => 'P
                 <?php endif; ?>
             </div>
 
-            <!-- 3. OneDrive kantor (email + Power Automate, atau langsung) -->
+            <!-- 3. OneDrive kantor (langsung, butuh Client ID dari tim IT) -->
             <div class="col-lg-4 panel-arsip">
             <?php if ($od_siap): $od_r = onedriveRingkasan($pdo); $od_tujuan = onedriveTujuan($pdo); ?>
                 <h3 class="judul-panel"><i class="fa-brands fa-microsoft" aria-hidden="true"></i> OneDrive langsung <span class="badge tanda">otomatis</span> <span class="badge tanda aktif">aktif</span></h3>
@@ -1851,40 +1816,14 @@ $judul_menu = ['beranda' => 'Beranda', 'unit' => 'Daftar Unit', 'penerima' => 'P
                         <input type="hidden" name="aksi" value="onedrive_putuskan"><button type="submit" class="btn btn-link btn-sm teks-merah">Putuskan</button></form>
                 </div>
                 <p class="ket mt-2 mb-0">Lampiran baru langsung disalin saat diunggah; yang gagal dicoba lagi setiap pagi.</p>
-            <?php else: $od_arsip = arsipEmail($pdo); $od_r = onedriveRingkasan($pdo); ?>
-                <h3 class="judul-panel"><i class="fa-solid fa-envelope" aria-hidden="true"></i> Email + Power Automate <span class="badge tanda">otomatis</span>
-                    <?php if ($od_mode === 'email'): ?><span class="badge tanda aktif">aktif</span><?php endif; ?></h3>
-                <p class="ket">Setiap lampiran dikirim sebagai email ke alamat arsip, lalu <b>Power Automate</b> menyimpannya ke folder OneDrive kantor.</p>
-                <?php if (!emailSiap()): ?>
-                    <p class="ket teks-merah">Pengaturan SMTP belum lengkap, jadi email arsip belum bisa dikirim.</p>
-                <?php endif; ?>
-                <?php if ($od_mode === 'email'): ?>
-                <div class="status-panel">Terkirim <b><?= $od_r['ok']; ?></b> · gagal <b class="<?= $od_r['gagal'] ? 'teks-merah' : ''; ?>"><?= $od_r['gagal']; ?></b> · lampiran lama <b><?= $od_r['belum']; ?></b></div>
-                <?php endif; ?>
-                <form method="POST" action="dashboard.php"><?= csrf_field(); ?><input type="hidden" name="aksi" value="arsip_email_simpan">
-                    <label for="arsip-email" class="label-kecil">Alamat email arsip</label>
-                    <div class="baris-input">
-                        <input type="email" id="arsip-email" name="arsip_email" required maxlength="190" class="form-control"
-                            value="<?= e($od_arsip); ?>" placeholder="corsec@brksyariah.co.id">
-                        <button type="submit" class="btn btn-outline-secondary">Simpan</button>
-                    </div>
-                    <div class="form-text">Subjek: <span class="mono"><?= e(ARSIP_TAG); ?> &lt;kode&gt; - &lt;nama unit&gt;</span>. Panduan alur ada di README.</div>
-                </form>
-                <?php if ($od_mode === 'email'): ?>
-                <div class="aksi-panel">
-                    <form method="POST" action="dashboard.php"><?= csrf_field(); ?><input type="hidden" name="aksi" value="arsip_email_uji">
-                        <button type="submit" class="btn btn-outline-secondary btn-sm">Kirim email uji</button></form>
-                    <?php if ($od_r['belum'] + $od_r['gagal']): ?>
-                    <form method="POST" action="dashboard.php"><?= csrf_field(); ?><input type="hidden" name="aksi" value="onedrive_sinkron">
-                        <button type="submit" class="btn btn-outline-secondary btn-sm">Arsipkan lampiran lama</button></form>
-                    <?php endif; ?>
-                    <form method="POST" action="dashboard.php" onsubmit="return confirm('Hentikan pengiriman arsip lewat email?')"><?= csrf_field(); ?>
-                        <input type="hidden" name="aksi" value="arsip_email_hapus"><button type="submit" class="btn btn-link btn-sm teks-merah">Hentikan</button></form>
-                </div>
+            <?php else: ?>
+                <h3 class="judul-panel"><i class="fa-brands fa-microsoft" aria-hidden="true"></i> OneDrive langsung <span class="badge tanda">otomatis</span></h3>
+                <p class="ket">Setiap lampiran baru disalin ke folder OneDrive kantor memakai akun Microsoft yang dihubungkan.</p>
+                <?php if (!$od_diatur): ?>
+                    <p class="ket mb-0">Butuh <span class="mono">ONEDRIVE_CLIENT_ID</span> dari tim IT. Langkahnya ada di README bagian "Salinan lampiran ke OneDrive".</p>
                 <?php endif; ?>
                 <?php if ($od_diatur): ?>
-                <div class="sub-panel">
-                    <div class="label-kecil">Cara langsung (Client ID dari tim IT)</div>
+                <div>
                     <?php if ($od_kode): ?>
                     <ol class="ket ps-3 mb-2">
                         <li>Buka <a href="<?= e($od_kode['url']); ?>" target="_blank" rel="noopener"><?= e(preg_replace('#^https?://#', '', $od_kode['url'])); ?></a></li>
