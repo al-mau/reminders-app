@@ -16,7 +16,7 @@ Aplikasi pengingat deadline unit (PHP + MySQL Aiven) dengan notifikasi WhatsApp 
 | `api/lib/session_handler.php` | Session disimpan di tabel `sessions` (wajib di serverless) |
 | `api/lib/fonnte.php` | Helper kirim WhatsApp |
 | `api/lib/skema.php` | Struktur semua tabel (dibuat otomatis) + helper lampiran, riwayat pengiriman, pembatasan login |
-| `api/lib/peran.php` | Hak akses user (Akses Penuh, Akses Kerja, Akses Lihat) dan pengecekannya (lihat [Hak akses user](#hak-akses-user)) |
+| `api/lib/peran.php` | Hak akses user (Akses Penuh, Akses Kerja) dan pengecekannya (lihat [Hak akses user](#hak-akses-user)) |
 | `api/setup.php` | Membuat tabel database otomatis (sekali jalan) |
 | `database/reminders_db.sql` | Struktur tabel + contoh data untuk import ke XAMPP |
 | `database/sync_dari_aiven.*` | Salin data Aiven ke MySQL XAMPP (backup lokal) |
@@ -68,31 +68,33 @@ tampil dan bisa dibuka oleh Akses Penuh; tombol **?** di judul tabel menampilkan
 
 ## Hak akses user
 
-Setiap akun punya satu hak akses. Hak akses diatur oleh akun **Akses Penuh** di menu **User** (saat menambah user atau lewat **Ubah akun**) dan langsung berlaku tanpa login ulang.
+Setiap akun punya salah satu dari **dua** hak akses: **Akses Penuh** atau **Akses Kerja**. Hak akses diatur oleh akun **Akses Penuh** di menu **User** (saat menambah user atau lewat **Ubah akun**) dan langsung berlaku tanpa login ulang.
 
-| Fitur | Akses Penuh | Akses Kerja | Akses Lihat |
-|---|:---:|:---:|:---:|
-| Lihat Daftar Unit, lampiran, Penerima, Riwayat Kirim | ✓ | ✓ | ✓ |
-| Tambah & edit unit (termasuk perpanjang deadline) | ✓ | ✓ | – |
-| Tandai selesai / batalkan | ✓ | ✓ | – |
-| Kirim pengingat sekarang (WhatsApp / Telegram) | ✓ | ✓ | – |
-| Unggah lampiran | ✓ | ✓ | – |
-| Hapus unit & lampiran | ✓ | – | – |
-| Kelola penerima WhatsApp & Telegram | ✓ | – | – |
-| Kelola user & atur hak akses | ✓ | – | – |
-| Menu Pengaturan (token Fonnte/Telegram, SMTP, saluran) | ✓ | – | – |
-| Ubah nama, username, password akun sendiri | ✓ | ✓ | ✓ |
+| Fitur | Akses Penuh | Akses Kerja |
+|---|:---:|:---:|
+| Lihat Daftar Unit, lampiran, Penerima, Riwayat Kirim | ✓ | ✓ |
+| Tambah & edit unit (termasuk perpanjang deadline) | ✓ | ✓ |
+| Tandai selesai / batalkan | ✓ | ✓ |
+| Kirim pengingat sekarang (WhatsApp / Telegram) | ✓ | ✓ |
+| Unggah lampiran | ✓ | ✓ |
+| Hapus unit & lampiran | ✓ | – |
+| Kelola penerima WhatsApp & Telegram | ✓ | – |
+| Kelola user & atur hak akses | ✓ | – |
+| Menu Pengaturan (token Fonnte/Telegram, SMTP, saluran) | ✓ | – |
+| Ubah nama, username, password akun sendiri | ✓ | ✓ |
+
+Kegunaan masing-masing:
 
 - **Akses Penuh** — untuk pengelola aplikasi. Memegang hak yang berisiko besar: menghapus data (tidak bisa dibatalkan), menentukan ke mana pengingat dikirim, dan mengatur siapa yang boleh masuk.
 - **Akses Kerja** — untuk pemantauan harian. Cukup untuk memantau dan menindaklanjuti unit, tetapi tidak bisa menghapus data, mengubah penerima, atau mengelola user.
-- **Akses Lihat** — untuk yang cukup melihat, misalnya atasan atau auditor. Tidak bisa mengubah apa pun.
 
 Catatan:
 - Hak dicek di server untuk setiap aksi (bukan hanya tombol yang disembunyikan); aksi yang belum terdaftar di `api/lib/peran.php` hanya untuk Akses Penuh.
-- Akses Kerja & Akses Lihat melihat menu **Akun saya** (bukan User) dan tidak bisa mengubah hak aksesnya sendiri.
+- Akses Kerja melihat menu **Akun saya** (bukan User) dan tidak bisa mengubah hak aksesnya sendiri.
 - Selalu ada minimal satu akun Akses Penuh: akun Akses Penuh terakhir tidak bisa dihapus atau diturunkan.
-- Saat pertama kali dipasang, akun yang sudah ada otomatis mendapat Akses Penuh. Pendaftaran publik (`ALLOW_REGISTER=true`) memberi Akses Lihat, kecuali akun pertama yang mendapat Akses Penuh.
-- Di database (kolom `users.peran`) kodenya tetap `admin` (Akses Penuh), `staf` (Akses Kerja), dan `pemantau` (Akses Lihat).
+- Saat pertama kali dipasang, akun yang sudah ada otomatis mendapat Akses Penuh. Pendaftaran publik (`ALLOW_REGISTER=true`) membuat akun **nonaktif**, kecuali akun pertama yang mendapat Akses Penuh.
+- **Akun nonaktif** tidak bisa login (sesi yang masih terbuka langsung diakhiri). Akun bekas *Akses Lihat* (hak akses lama yang sudah dihapus) otomatis menjadi nonaktif. Di menu **User** akun ini berlabel *Nonaktif*: aktifkan lewat **Ubah akun** (pilih Akses Kerja / Akses Penuh) atau hapus.
+- Di database (kolom `users.peran`) kodenya `admin` (Akses Penuh), `staf` (Akses Kerja), dan `nonaktif`.
 
 ## Notifikasi Telegram (opsional, gratis)
 

@@ -47,7 +47,7 @@ const LAMPIRAN_TIPE = [
 function pastikanTabelTambahan(PDO $pdo): void
 {
     static $sudah = false;
-    if ($sudah || !empty($_SESSION['skema_tambahan_v16'])) {
+    if ($sudah || !empty($_SESSION['skema_tambahan_v17'])) {
         return;
     }
 
@@ -57,7 +57,7 @@ function pastikanTabelTambahan(PDO $pdo): void
         username       VARCHAR(50)  NOT NULL UNIQUE,
         password       VARCHAR(255) NOT NULL,
         nama_lengkap   VARCHAR(100) NOT NULL,
-        peran          VARCHAR(20)  NOT NULL DEFAULT 'pemantau',
+        peran          VARCHAR(20)  NOT NULL DEFAULT 'nonaktif',
         dibuat_tanggal DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
@@ -165,12 +165,15 @@ function pastikanTabelTambahan(PDO $pdo): void
     }
 
     // Peran pengguna (lihat lib/peran.php). Akun yang sudah ada menjadi admin agar tidak kehilangan akses;
-    // setelah itu nilai bawaan diubah ke pemantau (hak paling sedikit) untuk akun yang dibuat tanpa peran.
+    // setelah itu nilai bawaan diubah ke nonaktif (tidak bisa login) untuk akun yang dibuat tanpa peran.
     $kolomUsers = $pdo->query("SHOW COLUMNS FROM users")->fetchAll(PDO::FETCH_COLUMN);
     if (!in_array('peran', $kolomUsers, true)) {
         $pdo->exec("ALTER TABLE users ADD COLUMN peran VARCHAR(20) NOT NULL DEFAULT 'admin'");
-        $pdo->exec("ALTER TABLE users ALTER COLUMN peran SET DEFAULT 'pemantau'");
     }
+    // Hak akses tinggal dua (Akses Penuh & Akses Kerja). Bekas "Akses Lihat" (pemantau) dan nilai lain
+    // dinonaktifkan: tidak bisa login sampai diaktifkan atau dihapus oleh Akses Penuh di menu User.
+    $pdo->exec("ALTER TABLE users ALTER COLUMN peran SET DEFAULT 'nonaktif'");
+    $pdo->exec("UPDATE users SET peran = 'nonaktif' WHERE peran NOT IN ('admin', 'staf', 'nonaktif')");
 
     // Percobaan login gagal (pembatasan brute force)
     $pdo->exec("CREATE TABLE IF NOT EXISTS login_gagal (
@@ -204,7 +207,7 @@ function pastikanTabelTambahan(PDO $pdo): void
 
     $sudah = true;
     if (session_status() === PHP_SESSION_ACTIVE) {
-        $_SESSION['skema_tambahan_v16'] = true;
+        $_SESSION['skema_tambahan_v17'] = true;
     }
 }
 
