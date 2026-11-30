@@ -2,8 +2,8 @@
 /**
  * Peran (hak akses) pengguna. Dipakai oleh dashboard.php, users.php, pengaturan.php, dan sidebar.
  *
- *  admin    -> semua: kelola unit, hapus data, kelola penerima, kelola pengguna, menu Pengaturan
- *  staf     -> kerja harian: tambah/edit unit, tandai selesai, kirim pengingat, unggah lampiran
+ *  admin    -> semua: seperti staf, ditambah kelola penerima, kelola pengguna, menu Pengaturan
+ *  staf     -> kerja harian: tambah/edit/hapus unit, tandai selesai, kirim pengingat, unggah & hapus lampiran
  * Kedua peran boleh mengubah nama, username, dan password akunnya sendiri.
  * Di tampilan, peran ditulis sebagai hak akses (lihat PERAN): admin = "Akses Penuh",
  * staf = "Akses Kerja". Kode di database tetap admin/staf.
@@ -29,7 +29,7 @@ const PERAN_NONAKTIF = 'nonaktif';
 /** Hak -> peran yang boleh. Hak yang tidak terdaftar di sini tidak diberikan ke siapa pun. */
 const HAK_PERAN = [
     'kelola_unit'     => ['admin', 'staf'],   // tambah/edit unit, tandai selesai, kirim pengingat, unggah lampiran
-    'hapus_data'      => ['admin'],           // hapus unit dan lampiran (tidak bisa dibatalkan)
+    'hapus_data'      => ['admin', 'staf'],   // hapus unit dan lampiran (tidak bisa dibatalkan; ada konfirmasi)
     'kelola_penerima' => ['admin'],           // nomor WhatsApp & chat Telegram tujuan pengingat
     'kelola_pengguna' => ['admin'],           // tambah, ubah, hapus akun dan mengatur peran
     'atur_setelan'    => ['admin'],           // menu Pengaturan: token Fonnte/Telegram, SMTP, NOTIF_VIA (pengaturan.php)

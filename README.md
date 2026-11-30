@@ -77,7 +77,7 @@ Setiap akun punya salah satu dari **dua** hak akses: **Akses Penuh** atau **Akse
 | Tandai selesai / batalkan | ✓ | ✓ |
 | Kirim pengingat sekarang (WhatsApp / Telegram) | ✓ | ✓ |
 | Unggah lampiran | ✓ | ✓ |
-| Hapus unit & lampiran | ✓ | – |
+| Hapus unit & lampiran | ✓ | ✓ |
 | Kelola penerima WhatsApp & Telegram | ✓ | – |
 | Kelola user & atur hak akses | ✓ | – |
 | Menu Pengaturan (token Fonnte/Telegram, SMTP, saluran) | ✓ | – |
@@ -85,8 +85,8 @@ Setiap akun punya salah satu dari **dua** hak akses: **Akses Penuh** atau **Akse
 
 Kegunaan masing-masing:
 
-- **Akses Penuh** — untuk pengelola aplikasi. Memegang hak yang berisiko besar: menghapus data (tidak bisa dibatalkan), menentukan ke mana pengingat dikirim, dan mengatur siapa yang boleh masuk.
-- **Akses Kerja** — untuk pemantauan harian. Cukup untuk memantau dan menindaklanjuti unit, tetapi tidak bisa menghapus data, mengubah penerima, atau mengelola user.
+- **Akses Penuh** — untuk pengelola aplikasi. Memegang hak yang berisiko besar: menentukan ke mana pengingat dikirim, mengatur token/SMTP, dan mengatur siapa yang boleh masuk.
+- **Akses Kerja** — untuk pemantauan harian. Bisa mengelola unit sepenuhnya, termasuk menghapus unit dan lampiran (misalnya lampiran yang salah unggah; penghapusan tidak bisa dibatalkan dan selalu meminta konfirmasi), tetapi tidak bisa mengubah penerima, mengelola user, atau membuka menu Pengaturan.
 
 Catatan:
 - Hak dicek di server untuk setiap aksi (bukan hanya tombol yang disembunyikan); aksi yang belum terdaftar di `api/lib/peran.php` hanya untuk Akses Penuh.
