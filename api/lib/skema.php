@@ -47,7 +47,7 @@ const LAMPIRAN_TIPE = [
 function pastikanTabelTambahan(PDO $pdo): void
 {
     static $sudah = false;
-    if ($sudah || !empty($_SESSION['skema_tambahan_v17'])) {
+    if ($sudah || !empty($_SESSION['skema_tambahan_v18'])) {
         return;
     }
 
@@ -185,7 +185,7 @@ function pastikanTabelTambahan(PDO $pdo): void
         INDEX idx_user_waktu (username, waktu)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
-    // Pengaturan aplikasi (kunci-nilai): token OneDrive, arsip lampiran, dan Environment Variable
+    // Pengaturan aplikasi (kunci-nilai): arsip lampiran dan Environment Variable
     // yang diisi Akses Penuh di menu Pengaturan (lib/setelan.php). diubah_oleh = username yang terakhir mengubah.
     $pdo->exec("CREATE TABLE IF NOT EXISTS pengaturan (
         kunci       VARCHAR(50)  NOT NULL PRIMARY KEY,
@@ -197,8 +197,12 @@ function pastikanTabelTambahan(PDO $pdo): void
     if (!in_array('diubah_oleh', $kolomPengaturan, true)) {
         $pdo->exec("ALTER TABLE pengaturan ADD COLUMN diubah_oleh VARCHAR(50) NULL");
     }
+    // Fitur salinan OneDrive langsung & arsip lewat email sudah dihapus: buang token Microsoft & alamatnya
+    // (link folder arsip manual 'onedrive_link_manual' tetap dipakai)
+    $pdo->exec("DELETE FROM pengaturan WHERE kunci IN ('onedrive_refresh', 'onedrive_akun', 'onedrive_device', 'onedrive_tujuan', 'arsip_email')");
 
-    // Status salinan lampiran di OneDrive: NULL = belum, ok = tersimpan (onedrive_url), gagal = dicoba lagi oleh cron
+    // Status arsip lampiran: NULL = belum, telegram = terkirim ke grup (onedrive_url = tautan pesan), gagal = dicoba lagi
+    // oleh cron; ok / email = riwayat fitur OneDrive langsung & arsip email yang sudah dihapus
     $kolomLampiran = $pdo->query("SHOW COLUMNS FROM lampiran")->fetchAll(PDO::FETCH_COLUMN);
     if (!in_array('onedrive_status', $kolomLampiran, true)) {
         $pdo->exec("ALTER TABLE lampiran ADD COLUMN onedrive_status VARCHAR(10) NULL, ADD COLUMN onedrive_url VARCHAR(1000) NULL,
@@ -207,7 +211,7 @@ function pastikanTabelTambahan(PDO $pdo): void
 
     $sudah = true;
     if (session_status() === PHP_SESSION_ACTIVE) {
-        $_SESSION['skema_tambahan_v17'] = true;
+        $_SESSION['skema_tambahan_v18'] = true;
     }
 }
 

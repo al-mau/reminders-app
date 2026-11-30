@@ -10,7 +10,8 @@
  *     dan belum ditandai selesai
  *  3. Gabungkan semuanya menjadi 1 pesan WA -> kirim ke semua nomor penerima aktif
  *  4. Jika berhasil: tandai pengingat = 'sent' & terakhir_dikirim = hari ini
- *  5. Bersihkan sisa lampiran tidak terpakai (lihat bersihkanLampiranGantung)
+ *  5. Kirim ulang lampiran yang gagal diarsipkan ke grup Telegram, lalu bersihkan sisa lampiran
+ *     tidak terpakai (lihat bersihkanLampiranGantung)
  *  6. Tampilkan laporan JSON (terlihat di riwayat cron-job.org)
  */
 require_once __DIR__ . '/lib/koneksi.php';
@@ -55,11 +56,11 @@ if ($rows) {
 }
 
 // Sekalian bersihkan sisa lampiran tidak terpakai (upload terputus, potongan tanpa induk) sekali sehari
-// Lampiran yang belum / gagal disalin ke OneDrive dicoba lagi (bila OneDrive terhubung)
+// Lampiran yang gagal dikirim ke grup arsip Telegram dicoba lagi (bila arsip Telegram diatur)
 try {
-    $laporan['onedrive'] = onedriveSinkronTertunda($pdo, 10);
+    $laporan['arsip_lampiran'] = onedriveSinkronTertunda($pdo, 10);
 } catch (Throwable $e) {
-    error_log('Sinkron OneDrive gagal: ' . $e->getMessage());
+    error_log('Arsip lampiran ulang gagal: ' . $e->getMessage());
 }
 
 try {
