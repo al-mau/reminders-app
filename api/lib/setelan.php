@@ -2,14 +2,18 @@
 /**
  * PENGATURAN YANG BISA DIUBAH ADMIN DARI APLIKASI (menu Pengaturan, pengaturan.php)
  *
- * Token Fonnte, token bot Telegram, SMTP, dan saluran aktif bisa diisi Akses Penuh langsung
+ * Token Fonnte, token bot Telegram, SMTP, saluran aktif, dan CRON_SECRET bisa diisi Akses Penuh langsung
  * dari aplikasi, tanpa membuka file .env (XAMPP) atau Redeploy di Vercel.
  *
  *  - setelan('FONNTE_TOKEN')  -> nilai dari menu Pengaturan bila diisi, selain itu dari .env / Vercel.
  *  - Nilai rahasia (token, password SMTP) disimpan terenkripsi AES-256-GCM di tabel `pengaturan`;
  *    kuncinya dari APP_KEY / CRON_SECRET yang hanya ada di server, bukan di database.
- *  - DB_* dan CRON_SECRET / APP_KEY TETAP di .env / Vercel: aplikasi harus terhubung ke database
- *    dulu untuk membaca pengaturan, dan kunci enkripsi tidak boleh ikut tersimpan di database.
+ *  - DB_* dan APP_KEY TETAP di .env / Vercel: aplikasi harus terhubung ke database dulu untuk membaca
+ *    pengaturan, dan kunci enkripsi tidak boleh ikut tersimpan di database.
+ *  - CRON_SECRET dari menu ini hanya mengganti kunci URL pengingat otomatis (kunciCronValid). Kunci
+ *    enkripsi tetap dari APP_KEY / CRON_SECRET di .env / Vercel, jadi token yang tersimpan tidak rusak.
+ *    Setelah diganti, kunci lama masih diterima CRON_MASA_PERALIHAN detik (hanya hash-nya yang disimpan)
+ *    agar pengingat otomatis tetap jalan sampai URL di cron-job.org diperbarui.
  *
  * File ini juga berisi penyimpanan pengaturan umum (ambilPengaturan / simpanPengaturan),
  * yang dipakai juga oleh fitur arsip lampiran (lib/onedrive.php).
@@ -41,7 +45,12 @@ const SETELAN_APP = [
                               'wajib' => 'Tidak', 'sumber' => 'Bebas, bawaan "Pengingat Deadline"'],
     'NOTIF_VIA'           => ['untuk' => 'Saluran', 'ket' => 'Saluran yang dipakai: wa, telegram, email', 'rahasia' => false,
                               'wajib' => 'Tidak (bawaan WA)', 'sumber' => 'Centang WA / Telegram / Email'],
+    'CRON_SECRET'         => ['untuk' => 'Pengingat otomatis', 'ket' => 'Kunci di URL cron-job.org (…/cron_wa_reminder.php?key=…), 24–128 huruf/angka', 'rahasia' => true,
+                              'wajib' => 'Wajib (atau di .env / Vercel)', 'sumber' => 'Tombol "Buat acak", lalu salin URL ke cron-job.org'],
 ];
+
+/** Lama kunci cron lama tetap diterima setelah CRON_SECRET diganti dari menu Pengaturan (48 jam) */
+const CRON_MASA_PERALIHAN = 48 * 3600;
 
 /** Nama baris di tabel pengaturan untuk satu Environment Variable */
 function kunciSetelan(string $nama): string
@@ -135,6 +144,9 @@ function periksaSetelan(string $nama, $masukan): array
             return [preg_replace('/\s+/', '', $nilai), null];   // App Password Gmail ditampilkan berspasi
         case 'EMAIL_NAMA_PENGIRIM':
             return [potong($nilai, 100), null];
+        case 'CRON_SECRET':
+            // Hanya huruf, angka, - dan _ agar aman ditaruh di URL tanpa di-encode
+            return preg_match('/^[A-Za-z0-9_-]{24,128}$/', $nilai) ? [$nilai, null] : [null, 'Kunci harus 24–128 karakter, hanya huruf, angka, - dan _. Pakai tombol "Buat acak".'];
     }
     return [null, 'Pengaturan tidak dikenal.'];
 }
@@ -142,11 +154,48 @@ function periksaSetelan(string $nama, $masukan): array
 /** Simpan / hapus (null) satu pengaturan dari menu Pengaturan, dicatat siapa yang mengubah */
 function simpanSetelan(PDO $pdo, string $nama, ?string $nilai, string $oleh): void
 {
+    $kunciCronLama = $nama === 'CRON_SECRET' ? (string) setelan('CRON_SECRET', '') : '';
     simpanPengaturan($pdo, kunciSetelan($nama), $nilai, SETELAN_APP[$nama]['rahasia']);
     if ($nilai !== null) {
         $pdo->prepare("UPDATE pengaturan SET diubah_oleh = ? WHERE kunci = ?")->execute([potong($oleh, 50), kunciSetelan($nama)]);
     }
     setelanTersimpan(true);
+    // Kunci cron berubah: kunci lama masih diterima selama masa peralihan (yang disimpan hanya hash-nya)
+    if ($kunciCronLama !== '' && !hash_equals($kunciCronLama, (string) setelan('CRON_SECRET', ''))) {
+        simpanPengaturan($pdo, 'cron_secret_lama', json_encode(['hash' => hash('sha256', $kunciCronLama), 'sampai' => time() + CRON_MASA_PERALIHAN]));
+    }
+}
+
+/** Masa peralihan kunci cron yang masih berlaku: ['hash' => sha256 kunci lama, 'sampai' => timestamp], atau null */
+function cronPeralihan(): ?array
+{
+    $pdo = $GLOBALS['pdo'] ?? null;
+    if (!$pdo instanceof PDO) {
+        return null;
+    }
+    try {
+        $data = json_decode((string) ambilPengaturan($pdo, 'cron_secret_lama'), true);
+    } catch (PDOException $e) {
+        return null;
+    }
+    return is_array($data) && !empty($data['hash']) && (int) ($data['sampai'] ?? 0) > time() ? $data : null;
+}
+
+/**
+ * Apakah kunci dari URL (?key=) cocok dengan CRON_SECRET yang berlaku (menu Pengaturan, selain itu .env / Vercel),
+ * atau dengan kunci sebelumnya selama masa peralihan. Dipakai cron_wa_reminder.php dan setup.php.
+ */
+function kunciCronValid($kunci): bool
+{
+    if (!is_string($kunci) || $kunci === '') {
+        return false;
+    }
+    $kini = (string) setelan('CRON_SECRET', '');
+    if ($kini !== '' && hash_equals($kini, $kunci)) {
+        return true;
+    }
+    $lama = cronPeralihan();
+    return $lama !== null && hash_equals((string) $lama['hash'], hash('sha256', $kunci));
 }
 
 /** Teks status untuk tabel: nilai disamarkan bila rahasia */

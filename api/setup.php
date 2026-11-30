@@ -12,13 +12,12 @@
  */
 require_once __DIR__ . '/lib/koneksi.php';
 require_once __DIR__ . '/lib/skema.php';
+require_once __DIR__ . '/lib/setelan.php';   // kunciCronValid()
 
 header('Content-Type: text/plain; charset=utf-8');
 
 // Hanya bisa dibuka oleh yang tahu CRON_SECRET (sama dengan key di URL cron-job.org)
-$secret = env('CRON_SECRET');
-$key    = $_GET['key'] ?? '';
-if (!$secret || !is_string($key) || !hash_equals($secret, $key)) {
+if (!kunciCronValid($_GET['key'] ?? '')) {
     http_response_code(401);
     exit("Unauthorized. Tambahkan ?key=<CRON_SECRET> di URL.\n");
 }

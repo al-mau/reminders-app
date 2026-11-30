@@ -33,9 +33,10 @@ PENTING
 ---------------------------------------------------------------------
 2. PENGATURAN (file .env di folder reminders-app)
 ---------------------------------------------------------------------
-CARA MUDAH: token Fonnte/Telegram, SMTP, dan NOTIF_VIA bisa diisi langsung
+CARA MUDAH: token Fonnte/Telegram, SMTP, NOTIF_VIA, dan CRON_SECRET bisa diisi langsung
 dari aplikasi (login Akses Penuh -> menu Pengaturan). Nilainya langsung berlaku dan
-mengalahkan isi file .env. Yang tetap harus di .env: DB_* dan CRON_SECRET.
+mengalahkan isi file .env. Yang tetap harus di .env: DB_* dan CRON_SECRET (dipakai juga
+sebagai kunci enkripsi; mengganti CRON_SECRET dari menu Pengaturan tidak mengubahnya).
 
 Atau isi lewat file .env (buka dengan Notepad):
   FONNTE_TOKEN=   token device dari dashboard fonnte.com (untuk kirim WA)
@@ -98,4 +99,4 @@ Catatan: MySQL XAMPP harus sudah START saat jam 07.00.
                                di fonnte.com. Keterangan error ada di
                                Riwayat Pengiriman WA (dashboard).
 - Tabel kurang / error tabel -> buka http://localhost/reminders-app/setup.php?key=<CRON_SECRET>
-                               (CRON_SECRET ada di file .env)
+                               (CRON_SECRET dari menu Pengaturan bila diganti di sana, selain itu dari file .env)
