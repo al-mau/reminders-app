@@ -45,7 +45,7 @@ const SETELAN_APP = [
                               'wajib' => 'Tidak', 'sumber' => 'Bebas, bawaan "Pengingat Deadline"'],
     'NOTIF_VIA'           => ['untuk' => 'Saluran', 'ket' => 'Saluran yang dipakai: wa, telegram, email', 'rahasia' => false,
                               'wajib' => 'Tidak (bawaan WA)', 'sumber' => 'Centang WA / Telegram / Email'],
-    'CRON_SECRET'         => ['untuk' => 'Pengingat otomatis', 'ket' => 'Kunci di URL cron-job.org (…/cron_wa_reminder.php?key=…), 24–128 huruf/angka', 'rahasia' => true,
+    'CRON_SECRET'         => ['untuk' => 'Otomatis', 'ket' => 'Kunci URL pengingat otomatis (cron-job.org)', 'rahasia' => true,
                               'wajib' => 'Wajib (atau di .env / Vercel)', 'sumber' => 'Tombol "Buat acak", lalu salin URL ke cron-job.org'],
 ];
 
