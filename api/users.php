@@ -1,9 +1,8 @@
 <?php
 /**
  * Kelola User: tambah akun, atur peran, ubah akun (username, nama, password), hapus akun.
- * Akses Penuh melihat & mengelola semua akun; Akses Kerja hanya melihat & mengubah akunnya sendiri
- * (menu "Akun saya"). Akun nonaktif (bekas Akses Lihat / pendaftaran publik) tampil di daftar dan
- * diaktifkan dengan memilih hak akses di Ubah akun, atau dihapus. Peran dijelaskan di lib/peran.php.
+ * Admin melihat & mengelola semua akun; Non Admin hanya melihat & mengubah akunnya sendiri
+ * (menu "Akun saya"). Hak akses hanya Admin & Non Admin; dijelaskan di lib/peran.php.
  * Username dipakai sebagai kunci karena kolom ID tabel users bisa berbeda (id / id_user).
  */
 require_once __DIR__ . '/lib/koneksi.php';
@@ -158,7 +157,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($gantiPw && ($e = validasiPassword($password, (string) ($_POST['konfirmasi'] ?? '')))) {
             $error = $e;
         } elseif ($gantiPeran && $peranLama === 'admin' && jumlahAdmin($pdo) <= 1) {
-            $error = 'Harus ada minimal satu akun dengan Akses Penuh. Berikan Akses Penuh ke akun lain terlebih dahulu.';
+            $error = 'Harus ada minimal satu akun Admin. Jadikan akun lain Admin terlebih dahulu.';
         } else {
             // Username lain yang sudah dipakai (selain milik user ini sendiri)
             $cek = $pdo->prepare("SELECT 1 FROM users WHERE username = ? AND username <> ?");
@@ -230,7 +229,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($jumlah <= 1) {
             flashUser('danger', 'Tidak bisa menghapus user terakhir.');
         } elseif (peranAkun($pdo, $username) === 'admin' && jumlahAdmin($pdo) <= 1) {
-            flashUser('danger', 'Tidak bisa menghapus akun Akses Penuh yang terakhir.');
+            flashUser('danger', 'Tidak bisa menghapus akun Admin yang terakhir.');
         } else {
             $stmt = $pdo->prepare("DELETE FROM users WHERE username = ?");
             $stmt->execute([$username]);
@@ -253,7 +252,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $select = 'username, peran' . ($adaNama ? ', nama_lengkap' : '') . ($adaTanggal ? ', dibuat_tanggal' : '');
 $users  = $pdo->query("SELECT $select FROM users ORDER BY username")->fetchAll();
 if (!$admin) {
-    // Akses Kerja hanya melihat akunnya sendiri
+    // Non Admin hanya melihat akunnya sendiri
     $users = array_values(array_filter($users, static fn($u) => $u['username'] === $saya));
 }
 $judul = $admin ? 'User' : 'Akun saya';
@@ -286,8 +285,8 @@ unset($_SESSION['flash_user']);
         </div>
     <?php endforeach; ?>
 
-    <?php // Akses Penuh: Daftar user lalu Tambah user (bersusun ke bawah).
-          // Akses Kerja: hanya akun sendiri. Lihat README.md ?>
+    <?php // Admin: Daftar user lalu Tambah user (bersusun ke bawah).
+          // Non Admin: hanya akun sendiri. Lihat README.md ?>
         <section class="card">
             <div class="card-header d-flex justify-content-between align-items-baseline"><h2><?= $admin ? 'Daftar user' : 'Akun Anda'; ?></h2><?php if ($admin): ?><span><?= count($users); ?> akun</span><?php endif; ?></div>
             <div class="table-responsive">
@@ -352,7 +351,7 @@ unset($_SESSION['flash_user']);
                     <label class="form-label" for="peranBaru">Hak akses</label>
                     <select id="peranBaru" name="peran" class="form-select" required>
                         <?php foreach (PERAN as $kode => $label): ?>
-                            <option value="<?= $kode; ?>" <?= $kode === 'staf' ? 'selected' : ''; ?>><?= e($label); ?></option>
+                            <option value="<?= $kode; ?>" <?= $kode === 'non_admin' ? 'selected' : ''; ?>><?= e($label); ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>
@@ -374,12 +373,7 @@ unset($_SESSION['flash_user']);
                 </div>
             </form>
             <p class="catatan mb-2">
-                Halaman Daftar publik: <b class="<?= pendaftaranDibuka() ? 'teks-merah' : 'teks-hijau'; ?>"><?= pendaftaranDibuka() ? 'terbuka' : 'ditutup'; ?></b>.
-                <?php if (pendaftaranDibuka()): ?>
-                    Siapa pun yang tahu link bisa membuat akun. Tutup dengan menghapus <code>ALLOW_REGISTER</code> atau mengisinya <code>false</code> di Vercel.
-                <?php else: ?>
-                    Akun baru hanya bisa dibuat dari halaman ini.
-                <?php endif; ?>
+                Akun baru hanya bisa dibuat dari halaman ini. Halaman Daftar publik hanya terbuka selama belum ada akun sama sekali (untuk membuat akun Admin pertama).
             </p>
         </section>
         <?php endif; ?>
@@ -416,16 +410,10 @@ unset($_SESSION['flash_user']);
                     <div class="mb-3">
                         <label class="form-label" for="peran<?= $i; ?>">Hak akses</label>
                         <select id="peran<?= $i; ?>" name="peran" class="form-select">
-                            <?php if (!isset(PERAN[$u['peran']])): // akun nonaktif: tetap nonaktif sampai hak akses dipilih ?>
-                                <option value="<?= PERAN_NONAKTIF; ?>" selected>Nonaktif (tidak bisa login)</option>
-                            <?php endif; ?>
                             <?php foreach (PERAN as $kode => $label): ?>
                                 <option value="<?= $kode; ?>" <?= $kode === $u['peran'] ? 'selected' : ''; ?>><?= e($label); ?></option>
                             <?php endforeach; ?>
                         </select>
-                        <?php if (!isset(PERAN[$u['peran']])): ?>
-                            <div class="form-text">Akun ini belum punya hak akses. Pilih Akses Kerja atau Akses Penuh untuk mengaktifkannya, atau hapus akun.</div>
-                        <?php endif; ?>
                     </div>
                     <?php endif; ?>
                     <div class="label-kecil mt-4">Ganti password</div>

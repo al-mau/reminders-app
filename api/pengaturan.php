@@ -1,6 +1,6 @@
 <?php
 /**
- * PENGATURAN ENVIRONMENT VARIABLE (menu "Pengaturan", hanya Akses Penuh)
+ * PENGATURAN ENVIRONMENT VARIABLE (menu "Pengaturan", hanya Admin)
  *
  * Token Fonnte/Telegram, SMTP, saluran pengingat (NOTIF_VIA), dan CRON_SECRET diisi langsung dari aplikasi.
  * Nilai di sini langsung berlaku dan mengalahkan .env / Vercel; tombol "Pakai .env" mengembalikan
@@ -21,7 +21,7 @@ if (empty($_SESSION['login'])) {
 wajibAkunAktif();
 header('Cache-Control: no-cache, no-store, must-revalidate');
 
-// Halaman ini hanya untuk Akses Penuh; peran lain diarahkan ke Beranda
+// Halaman ini hanya untuk Admin; peran lain diarahkan ke Beranda
 if (!boleh('atur_setelan')) {
     header("Location: dashboard.php?menu=beranda");
     exit;
@@ -124,7 +124,7 @@ $cronAkhirPeralihan = akhirPeralihan();
     <div class="kepala d-flex align-items-end justify-content-between gap-3 flex-wrap">
         <div>
             <h1>Pengaturan</h1>
-            <div class="kepala-sub">Token WhatsApp &amp; Telegram, pengaturan email (SMTP), saluran pengingat, dan kunci pengingat otomatis · hanya untuk Akses Penuh</div>
+            <div class="kepala-sub">Token WhatsApp &amp; Telegram, pengaturan email (SMTP), saluran pengingat, dan kunci pengingat otomatis · hanya untuk Admin</div>
         </div>
     </div>
     <?php foreach ($flash as [$tipe, $pesan]): ?>
@@ -244,7 +244,7 @@ $cronAkhirPeralihan = akhirPeralihan();
         </div>
     </div>
 </div>
-<?php // Popup "Ubah" untuk setiap Environment Variable (hanya Akses Penuh) ?>
+<?php // Popup "Ubah" untuk setiap Environment Variable (hanya Admin) ?>
 <?php foreach (SETELAN_APP as $nama => $info): $isi = $setelanApp[$nama] ?? null; ?>
 <div class="modal fade" id="modalSetelan<?= e($nama); ?>" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog">

@@ -724,7 +724,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         kembali('penerima', [], 'email');
     }
 
-    // --- 10b. ARSIP LAMPIRAN KE GRUP TELEGRAM (Akses Penuh) ---
+    // --- 10b. ARSIP LAMPIRAN KE GRUP TELEGRAM (Admin) ---
     if (str_starts_with($aksi, 'arsip_tg_')) {
         try {
             if (!setelan('TELEGRAM_BOT_TOKEN')) {
@@ -771,7 +771,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         kembali('penerima', [], 'onedrive');
     }
 
-    // --- 10a. LINK FOLDER ONEDRIVE UNTUK UPLOAD MANUAL (Akses Penuh) ---
+    // --- 10a. LINK FOLDER ONEDRIVE UNTUK UPLOAD MANUAL (Admin) ---
     if ($aksi === 'folder_manual_simpan' || $aksi === 'folder_manual_hapus') {
         try {
             if ($aksi === 'folder_manual_simpan') {
@@ -790,7 +790,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         kembali('penerima', [], 'onedrive');
     }
 
-    // --- 10. ARSIPKAN LAMPIRAN LAMA / YANG GAGAL KE GRUP TELEGRAM (Akses Penuh) ---
+    // --- 10. ARSIPKAN LAMPIRAN LAMA / YANG GAGAL KE GRUP TELEGRAM (Admin) ---
     if ($aksi === 'onedrive_sinkron') {
         try {
             // Coba lagi semua yang gagal (hitungan percobaan direset), lalu kirim yang belum terarsip
@@ -966,7 +966,7 @@ if ($data_tampil) {
 }
 $buka_lampiran = (int) ($_GET['lampiran'] ?? 0);
 
-// --- ARSIP LAMPIRAN: folder manual & arsip grup Telegram (kartu di menu Penerima, Akses Penuh) ---
+// --- ARSIP LAMPIRAN: folder manual & arsip grup Telegram (kartu di menu Penerima, Admin) ---
 $od_mode   = onedriveMode($pdo);
 $od_manual = linkFolderManual($pdo);
 $od_manual_tb = $od_manual !== '' && jenisLinkFolder($od_manual) === 'terabox';
@@ -1666,7 +1666,7 @@ $judul_menu = ['beranda' => 'Beranda', 'unit' => 'Daftar Unit', 'penerima' => 'P
         </div>
     </div>
     <?php if (!$kelola_penerima): ?>
-        <p class="catatan mx-0">Daftar penerima hanya bisa diubah oleh pengguna dengan Akses Penuh. Hubungi pengelola aplikasi bila ada nomor atau chat yang perlu ditambah atau diganti.</p>
+        <p class="catatan mx-0">Daftar penerima hanya bisa diubah oleh Admin. Hubungi pengelola aplikasi bila ada nomor atau chat yang perlu ditambah atau diganti.</p>
     <?php endif; ?>
 
     <?php if ($kelola_penerima): ?>
@@ -2076,7 +2076,7 @@ $judul_menu = ['beranda' => 'Beranda', 'unit' => 'Daftar Unit', 'penerima' => 'P
 <?php endif; ?>
 
 <?php if ($menu === 'unit'): ?>
-    <?php if (boleh('kelola_unit')): // Popup tambah & edit hanya untuk Admin dan Staf ?>
+    <?php if (boleh('kelola_unit')): // Popup tambah & edit untuk Admin dan Non Admin ?>
     <?php
     // Saluran yang tercentang saat popup dibuka: saluran pengingat otomatis (NOTIF_VIA) yang sudah diatur,
     // atau semua saluran yang sudah diatur bila tidak ada yang cocok

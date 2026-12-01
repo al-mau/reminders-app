@@ -2,7 +2,7 @@
 /**
  * PENGATURAN YANG BISA DIUBAH ADMIN DARI APLIKASI (menu Pengaturan, pengaturan.php)
  *
- * Token Fonnte, token bot Telegram, SMTP, saluran aktif, dan CRON_SECRET bisa diisi Akses Penuh langsung
+ * Token Fonnte, token bot Telegram, SMTP, saluran aktif, dan CRON_SECRET bisa diisi Admin langsung
  * dari aplikasi, tanpa membuka file .env (XAMPP) atau Redeploy di Vercel.
  *
  *  - setelan('FONNTE_TOKEN')  -> nilai dari menu Pengaturan bila diisi, selain itu dari .env / Vercel.
@@ -45,7 +45,7 @@ const SETELAN_APP = [
                               'wajib' => 'Tidak', 'sumber' => 'Bebas, bawaan "Pengingat Deadline"'],
     'NOTIF_VIA'           => ['untuk' => 'Saluran', 'ket' => 'Saluran yang dipakai: wa, telegram, email', 'rahasia' => false,
                               'wajib' => 'Tidak (bawaan WA)', 'sumber' => 'Centang WA / Telegram / Email'],
-    'CRON_SECRET'         => ['untuk' => 'Pengingat otomatis', 'ket' => 'Kunci di URL cron-job.org (…/cron_wa_reminder.php?key=…), 24–128 huruf/angka', 'rahasia' => true,
+    'CRON_SECRET'         => ['untuk' => 'Otomatis', 'ket' => 'Kunci URL pengingat otomatis (cron-job.org)', 'rahasia' => true,
                               'wajib' => 'Wajib (atau di .env / Vercel)', 'sumber' => 'Tombol "Buat acak", lalu salin URL ke cron-job.org'],
 ];
 

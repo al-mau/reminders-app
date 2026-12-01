@@ -57,10 +57,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
 
-            if ($password_valid && !in_array((string) ($user['peran'] ?? 'admin'), ['admin', 'staf'], true)) {
-                // Password benar tetapi akun nonaktif (bekas Akses Lihat / pendaftaran belum diaktifkan)
+            if ($password_valid && !in_array((string) ($user['peran'] ?? 'admin'), ['admin', 'non_admin'], true)) {
+                // Pengaman: password benar tetapi nilai peran tidak dikenal (seharusnya sudah dihapus migrasi)
                 hapusLoginGagal($pdo, $username, ipKlien());
-                $pesan_error = 'Akun ini belum aktif atau sudah dinonaktifkan. Hubungi pengelola aplikasi (Akses Penuh).';
+                $pesan_error = 'Akun ini tidak punya hak akses. Hubungi pengelola aplikasi (Admin).';
             } elseif ($password_valid) {
                 // Ganti ID sesi setelah login (mencegah session fixation)
                 session_regenerate_id(true);
@@ -121,7 +121,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </form>
 
     <div class="auth-bawah">
-        <?php // Link "Daftar" hanya muncul bila ALLOW_REGISTER=true (atau belum ada user sama sekali) ?>
+        <?php // Link "Daftar" hanya muncul selama belum ada user sama sekali (membuat akun Admin pertama) ?>
         <?php if (pendaftaranDibuka()): ?>
             Belum punya akun? <a href="register.php">Daftar</a>
         <?php else: ?>

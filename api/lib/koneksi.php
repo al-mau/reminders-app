@@ -198,7 +198,8 @@ function csrf_valid(): bool
 }
 
 /**
- * Pendaftaran akun publik (register.php). Default DITUTUP; buka dengan ALLOW_REGISTER=true.
+ * Pendaftaran akun publik (register.php): hanya terbuka selama tabel users masih kosong, untuk membuat
+ * akun Admin pertama. Setelah itu akun dibuat oleh Admin di menu User.
  * Pengecualian: jika belum ada user sama sekali (instalasi baru), pendaftaran dibuka
  * agar admin pertama bisa dibuat.
  */
@@ -206,9 +207,6 @@ function pendaftaranDibuka(): bool
 {
     global $pdo;
 
-    if (filter_var(env('ALLOW_REGISTER', 'false'), FILTER_VALIDATE_BOOLEAN)) {
-        return true;
-    }
     try {
         return (int) $pdo->query("SELECT COUNT(*) FROM users")->fetchColumn() === 0;
     } catch (PDOException $e) {

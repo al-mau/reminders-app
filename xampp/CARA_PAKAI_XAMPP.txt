@@ -34,7 +34,7 @@ PENTING
 2. PENGATURAN (file .env di folder reminders-app)
 ---------------------------------------------------------------------
 CARA MUDAH: token Fonnte/Telegram, SMTP, NOTIF_VIA, dan CRON_SECRET bisa diisi langsung
-dari aplikasi (login Akses Penuh -> menu Pengaturan). Nilainya langsung berlaku dan
+dari aplikasi (login Admin -> menu Pengaturan). Nilainya langsung berlaku dan
 mengalahkan isi file .env. Yang tetap harus di .env: DB_* dan CRON_SECRET (dipakai juga
 sebagai kunci enkripsi; mengganti CRON_SECRET dari menu Pengaturan tidak mengubahnya).
 
