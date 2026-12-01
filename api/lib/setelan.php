@@ -2,7 +2,7 @@
 /**
  * PENGATURAN YANG BISA DIUBAH ADMIN DARI APLIKASI (menu Pengaturan, pengaturan.php)
  *
- * Token Fonnte, token bot Telegram, SMTP, saluran aktif, dan CRON_SECRET bisa diisi Akses Penuh langsung
+ * Token Fonnte, token bot Telegram, SMTP, saluran aktif, dan CRON_SECRET bisa diisi Admin langsung
  * dari aplikasi, tanpa membuka file .env (XAMPP) atau Redeploy di Vercel.
  *
  *  - setelan('FONNTE_TOKEN')  -> nilai dari menu Pengaturan bila diisi, selain itu dari .env / Vercel.

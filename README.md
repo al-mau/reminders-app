@@ -7,7 +7,7 @@ Aplikasi pengingat deadline unit (PHP + MySQL Aiven) dengan notifikasi WhatsApp 
 | File | Fungsi |
 |---|---|
 | `api/index.php` | Redirect `/` ke login / dashboard |
-| `api/login.php`, `api/register.php`, `api/logout.php` | Autentikasi (halaman Daftar publik default ditutup, buka dengan `ALLOW_REGISTER=true`) |
+| `api/login.php`, `api/register.php`, `api/logout.php` | Autentikasi (halaman Daftar hanya terbuka selama belum ada akun, untuk membuat akun Admin pertama) |
 | `api/users.php` | Menu User: tambah user, atur hak akses, ubah akun (username, nama, password), hapus akun |
 | `api/dashboard.php` | CRUD deadline, statistik, filter, kirim WA manual, lampiran, penerima WA, riwayat WA |
 | `api/lampiran.php` | Unduh / lihat lampiran (khusus user yang sudah login) |
@@ -16,7 +16,7 @@ Aplikasi pengingat deadline unit (PHP + MySQL Aiven) dengan notifikasi WhatsApp 
 | `api/lib/session_handler.php` | Session disimpan di tabel `sessions` (wajib di serverless) |
 | `api/lib/fonnte.php` | Helper kirim WhatsApp |
 | `api/lib/skema.php` | Struktur semua tabel (dibuat otomatis) + helper lampiran, riwayat pengiriman, pembatasan login |
-| `api/lib/peran.php` | Hak akses user (Akses Penuh, Akses Kerja) dan pengecekannya (lihat [Hak akses user](#hak-akses-user)) |
+| `api/lib/peran.php` | Hak akses user (Admin, Non Admin) dan pengecekannya (lihat [Hak akses user](#hak-akses-user)) |
 | `api/setup.php` | Membuat tabel database otomatis (sekali jalan) |
 | `database/reminders_db.sql` | Struktur tabel + contoh data untuk import ke XAMPP |
 | `database/sync_dari_aiven.*` | Salin data Aiven ke MySQL XAMPP (backup lokal) |
@@ -57,9 +57,9 @@ File JSON tidak bisa diberi komentar, jadi penjelasannya ditulis di sini:
 
 ## Pengaturan Environment Variable (dari aplikasi)
 
-Akun **Akses Penuh** bisa mengisi `FONNTE_TOKEN`, `TELEGRAM_BOT_TOKEN`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`,
+Akun **Admin** bisa mengisi `FONNTE_TOKEN`, `TELEGRAM_BOT_TOKEN`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`,
 `EMAIL_PENGIRIM`, `EMAIL_NAMA_PENGIRIM`, `NOTIF_VIA`, dan `CRON_SECRET` di menu **Pengaturan** (`pengaturan.php`, menu terpisah yang hanya
-tampil dan bisa dibuka oleh Akses Penuh; tombol **?** di judul tabel menampilkan ringkasan tiap variabel).
+tampil dan bisa dibuka oleh Admin; tombol **?** di judul tabel menampilkan ringkasan tiap variabel).
 
 - Nilai dari menu ini **langsung berlaku** (tanpa ubah `.env` / Redeploy) dan **mengalahkan** nilai di `.env` / Vercel.
   Tombol **Pakai .env** menghapusnya sehingga aplikasi kembali memakai `.env` / Vercel.
@@ -76,9 +76,9 @@ tampil dan bisa dibuka oleh Akses Penuh; tombol **?** di judul tabel menampilkan
 
 ## Hak akses user
 
-Setiap akun punya salah satu dari **dua** hak akses: **Akses Penuh** atau **Akses Kerja**. Hak akses diatur oleh akun **Akses Penuh** di menu **User** (saat menambah user atau lewat **Ubah akun**) dan langsung berlaku tanpa login ulang.
+Setiap akun punya salah satu dari **dua** hak akses: **Admin** atau **Non Admin**. Hak akses diatur oleh akun **Admin** di menu **User** (saat menambah user atau lewat **Ubah akun**) dan langsung berlaku tanpa login ulang.
 
-| Fitur | Akses Penuh | Akses Kerja |
+| Fitur | Admin | Non Admin |
 |---|:---:|:---:|
 | Lihat Daftar Unit, lampiran, Penerima, Riwayat Kirim | ✓ | ✓ |
 | Tambah & edit unit (termasuk perpanjang deadline) | ✓ | ✓ |
@@ -94,16 +94,18 @@ Setiap akun punya salah satu dari **dua** hak akses: **Akses Penuh** atau **Akse
 
 Kegunaan masing-masing:
 
-- **Akses Penuh** — untuk pengelola aplikasi. Memegang hak yang berisiko besar: menentukan ke mana pengingat dikirim, mengatur token/SMTP, dan mengatur siapa yang boleh masuk.
-- **Akses Kerja** — untuk pemantauan harian. Bisa mengelola unit sepenuhnya, termasuk menghapus unit dan lampiran (misalnya lampiran yang salah unggah; penghapusan tidak bisa dibatalkan dan selalu meminta konfirmasi), tetapi tidak bisa mengubah penerima, mengelola user, atau membuka menu Pengaturan.
+- **Admin** — untuk pengelola aplikasi. Memegang hak yang berisiko besar: menentukan ke mana pengingat dikirim, mengatur token/SMTP, dan mengatur siapa yang boleh masuk.
+- **Non Admin** — untuk pemantauan harian. Bisa mengelola unit sepenuhnya, termasuk menghapus unit dan lampiran (misalnya lampiran yang salah unggah; penghapusan tidak bisa dibatalkan dan selalu meminta konfirmasi), tetapi tidak bisa mengubah penerima, mengelola user, atau membuka menu Pengaturan.
 
 Catatan:
-- Hak dicek di server untuk setiap aksi (bukan hanya tombol yang disembunyikan); aksi yang belum terdaftar di `api/lib/peran.php` hanya untuk Akses Penuh.
-- Akses Kerja melihat menu **Akun saya** (bukan User) dan tidak bisa mengubah hak aksesnya sendiri.
-- Selalu ada minimal satu akun Akses Penuh: akun Akses Penuh terakhir tidak bisa dihapus atau diturunkan.
-- Saat pertama kali dipasang, akun yang sudah ada otomatis mendapat Akses Penuh. Pendaftaran publik (`ALLOW_REGISTER=true`) membuat akun **nonaktif**, kecuali akun pertama yang mendapat Akses Penuh.
-- **Akun nonaktif** tidak bisa login (sesi yang masih terbuka langsung diakhiri). Akun bekas *Akses Lihat* (hak akses lama yang sudah dihapus) otomatis menjadi nonaktif. Di menu **User** akun ini berlabel *Nonaktif*: aktifkan lewat **Ubah akun** (pilih Akses Kerja / Akses Penuh) atau hapus.
-- Di database (kolom `users.peran`) kodenya `admin` (Akses Penuh), `staf` (Akses Kerja), dan `nonaktif`.
+- Hak dicek di server untuk setiap aksi (bukan hanya tombol yang disembunyikan); aksi yang belum terdaftar di `api/lib/peran.php` hanya untuk Admin.
+- Non Admin melihat menu **Akun saya** (bukan User) dan tidak bisa mengubah hak aksesnya sendiri.
+- Selalu ada minimal satu akun Admin: akun Admin terakhir tidak bisa dihapus atau diturunkan.
+- Akun baru dibuat oleh Admin di menu **User**. Halaman **Daftar** hanya terbuka selama belum ada akun sama sekali,
+  untuk membuat akun Admin pertama (`ALLOW_REGISTER` tidak dipakai lagi).
+- Di database (kolom `users.peran`) kodenya `admin` (Admin) dan `non_admin` (Non Admin). Saat pembaruan pertama kali dibuka,
+  kode lama `staf` otomatis menjadi `non_admin`, dan akun lain (bekas *Akses Lihat* / status nonaktif, yang memang tidak
+  bisa login) dihapus.
 
 ## Notifikasi Telegram (opsional, gratis)
 
@@ -138,7 +140,7 @@ Batas Gmail sekitar 500 email/hari; untuk pemakaian resmi sebaiknya memakai SMTP
 
 ## Folder arsip untuk upload manual (opsional)
 
-Menu **Penerima → Arsip Lampiran** (Akses Penuh): tempel link folder **OneDrive/SharePoint** (*Bagikan → Salin link*)
+Menu **Penerima → Arsip Lampiran** (Admin): tempel link folder **OneDrive/SharePoint** (*Bagikan → Salin link*)
 atau **link berbagi TeraBox** → **Simpan link**. Di jendela **Lampiran** setiap unit muncul tombol **Buka folder OneDrive**
 / **Buka folder TeraBox** beserta saran nama subfolder (`<kode unit> - <nama unit>`). Aplikasi tidak mengirim file apa pun.
 

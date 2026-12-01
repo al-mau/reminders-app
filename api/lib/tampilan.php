@@ -10,7 +10,7 @@
  */
 
 /** Versi tema.css: naikkan angka ini setelah mengubah tema.css agar browser memuat versi baru */
-const VERSI_TEMA = 51;
+const VERSI_TEMA = 52;
 
 /** Alamat Bootstrap 5.3 (CSS & JS) di CDN; versi cukup diganti di sini */
 const BOOTSTRAP_CDN = 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist';
@@ -37,7 +37,7 @@ function kepalaHalaman(string $judul): string
  */
 function sidebarAplikasi(string $aktif, array $angka = []): string
 {
-    // Peran akun (lib/peran.php): selain Akses Penuh, menu ini hanya berisi akun sendiri ("Akun saya")
+    // Peran akun (lib/peran.php): selain Admin, menu ini hanya berisi akun sendiri ("Akun saya")
     $peran = function_exists('peranSaya') ? peranSaya() : 'admin';
     $menu = [
         'beranda'  => ['Beranda', 'dashboard.php?menu=beranda'],
@@ -47,7 +47,7 @@ function sidebarAplikasi(string $aktif, array $angka = []): string
         'pengguna' => [$peran === 'admin' ? 'User' : 'Akun saya', 'users.php'],
     ];
     if ($peran === 'admin') {
-        $menu['pengaturan'] = ['Pengaturan', 'pengaturan.php'];   // hanya Akses Penuh (lihat pengaturan.php)
+        $menu['pengaturan'] = ['Pengaturan', 'pengaturan.php'];   // hanya Admin (lihat pengaturan.php)
     }
     $html = '<aside class="side"><div class="side-isi">'
         . '<a class="brand" href="dashboard.php?menu=beranda">'

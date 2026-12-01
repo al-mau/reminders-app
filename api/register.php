@@ -1,9 +1,8 @@
 <?php
 /**
  * HALAMAN DAFTAR AKUN (register.php)
- * Default DITUTUP: hanya bisa dipakai bila ALLOW_REGISTER=true di Environment Variables,
- * atau saat tabel users masih kosong (untuk membuat admin pertama).
- * Penambahan akun sehari-hari dilakukan admin lewat menu Kelola User (users.php).
+ * Hanya terbuka saat tabel users masih kosong, untuk membuat akun Admin pertama.
+ * Penambahan akun sehari-hari dilakukan Admin lewat menu User (users.php).
  */
 require_once __DIR__ . '/lib/koneksi.php';
 require_once __DIR__ . '/lib/session_handler.php';
@@ -16,14 +15,12 @@ if (!empty($_SESSION['login'])) {
     exit;
 }
 
-// Pendaftaran publik default ditutup; buka sementara dengan env ALLOW_REGISTER=true.
-// Admin yang sudah login bisa menambah akun lewat halaman Kelola User (users.php).
+// Pendaftaran hanya untuk akun pertama (lihat pendaftaranDibuka() di lib/koneksi.php).
 $registerAktif = pendaftaranDibuka();
 
 $error        = false;
 $errorMessage = "";
 $success      = false;
-$menunggu     = false; // akun dibuat nonaktif, menunggu diaktifkan Akses Penuh
 $old          = ['nama_lengkap' => '', 'username' => ''];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -36,7 +33,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Validasi berurutan; pesan error pertama yang cocok yang ditampilkan
     $error = true;
     if (!$registerAktif) {
-        $errorMessage = "Pendaftaran akun baru sedang dinonaktifkan.";
+        $errorMessage = "Pendaftaran ditutup. Akun baru dibuat oleh pengelola aplikasi (Admin) di menu User.";
     } elseif (!csrf_valid()) {
         $errorMessage = "Sesi formulir kedaluwarsa, silakan coba lagi.";
     } elseif ($nama_lengkap === '' || $username === '' || $password === '') {
@@ -56,17 +53,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($cek->fetchColumn()) {
                 $errorMessage = "Username sudah terdaftar! Gunakan username lain.";
             } else {
-                // Akun pertama (tabel users masih kosong) menjadi Akses Penuh; pendaftaran publik berikutnya
-                // nonaktif (tidak bisa login) sampai Akses Penuh memberinya hak akses di menu User (lihat lib/peran.php)
+                // Hanya akun pertama (tabel users masih kosong) yang dibuat di sini, sebagai Admin.
+                // Dicek ulang tepat sebelum menyimpan agar tidak ada akun kedua yang lolos.
                 pastikanTabelTambahan($pdo);
-                $peran = (int) $pdo->query("SELECT COUNT(*) FROM users")->fetchColumn() === 0 ? 'admin' : 'nonaktif';
-                // Password disimpan dalam bentuk hash (tidak bisa dibaca), bukan teks asli
-                $stmt = $pdo->prepare("INSERT INTO users (username, password, nama_lengkap, peran, dibuat_tanggal) VALUES (?, ?, ?, ?, ?)");
-                $stmt->execute([$username, password_hash($password, PASSWORD_DEFAULT), $nama_lengkap, $peran, date('Y-m-d H:i:s')]);
+                if ((int) $pdo->query("SELECT COUNT(*) FROM users")->fetchColumn() > 0) {
+                    $errorMessage = "Pendaftaran ditutup. Akun baru dibuat oleh pengelola aplikasi (Admin) di menu User.";
+                } else {
+                    // Password disimpan dalam bentuk hash (tidak bisa dibaca), bukan teks asli
+                    $stmt = $pdo->prepare("INSERT INTO users (username, password, nama_lengkap, peran, dibuat_tanggal) VALUES (?, ?, ?, 'admin', ?)");
+                    $stmt->execute([$username, password_hash($password, PASSWORD_DEFAULT), $nama_lengkap, date('Y-m-d H:i:s')]);
 
-                $error   = false;
-                $success = true;
-                $menunggu = $peran !== 'admin';
+                    $error   = false;
+                    $success = true;
+                }
             }
         } catch (PDOException $e) {
             error_log('Register error: ' . $e->getMessage());
@@ -89,7 +88,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     <?php if (!$registerAktif): ?>
         <div class="kepala-sub">Pendaftaran akun ditutup.</div>
-        <p class="catatan mx-0 mb-4">Akun baru hanya bisa dibuatkan oleh admin melalui menu <b>Pengguna</b> di aplikasi.</p>
+        <p class="catatan mx-0 mb-4">Akun baru hanya bisa dibuatkan oleh Admin melalui menu <b>User</b> di aplikasi.</p>
         <a href="login.php" class="btn btn-primary w-100">Kembali ke halaman masuk</a>
     <?php else: ?>
         <div class="kepala-sub">Lengkapi data di bawah untuk mendaftar.</div>
@@ -102,11 +101,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <?php endif; ?>
 
         <?php if ($success): ?>
-            <?php if ($menunggu): ?>
-                <div class="alert alert-success" role="alert">Pendaftaran berhasil. Akun belum aktif: minta pengelola aplikasi (Akses Penuh) memberi hak akses di menu User, lalu <a href="login.php" class="alert-link">masuk di sini</a>.</div>
-            <?php else: ?>
-                <div class="alert alert-success" role="alert">Pendaftaran berhasil. Silakan <a href="login.php" class="alert-link">masuk di sini</a>.</div>
-            <?php endif; ?>
+            <div class="alert alert-success" role="alert">Akun Admin berhasil dibuat. Silakan <a href="login.php" class="alert-link">masuk di sini</a>, lalu tambahkan akun lain lewat menu User.</div>
         <?php else: ?>
         <form method="POST" action="register.php">
             <?= csrf_field(); ?>
