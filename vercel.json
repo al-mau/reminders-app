@@ -6,6 +6,13 @@
   },
   "routes": [
     {
+      "src": "/(.*)",
+      "headers": {
+        "X-Robots-Tag": "noindex, nofollow"
+      },
+      "continue": true
+    },
+    {
       "src": "/(api/)?(lib/.*|koneksi\\.php|session_handler\\.php|fonnte\\.php|skema\\.php)",
       "status": 404
     },

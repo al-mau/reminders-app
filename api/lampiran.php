@@ -109,6 +109,7 @@ header('Content-Type: text/html; charset=utf-8');
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
     <title><?= e($file['nama_file']); ?></title>
     <style>
         body { font-family: system-ui, sans-serif; background: #f3f3f3; color: #1d2528; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; }
