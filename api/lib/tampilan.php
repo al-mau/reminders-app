@@ -20,6 +20,7 @@ function kepalaHalaman(string $judul): string
 {
     return '<meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
     <title>' . e($judul) . ' · Pengingat Deadline</title>
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#5a171c">
